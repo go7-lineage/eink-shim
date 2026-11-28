@@ -169,6 +169,7 @@ static void epd_setup_work(struct work_struct *w)
 				p->fw = fw;
 				p->eng = eng;
 				epd_engine_set_temp_mc(eng, p->temp_mc);
+				p->kick = true;
 				mutex_unlock(&p->lock);
 				if (epd_engine_frame_rate(eng) > 0)
 					WRITE_ONCE(p->frame_ns, NSEC_PER_SEC / epd_engine_frame_rate(eng));

@@ -246,6 +246,20 @@ shutdown_cycle() {
 	log "shutdown: $(grep '^power-off' $S/status)"
 }
 shutdown_cycle
+mv /lib/firmware/eink_waveform.wbf /wbf
+unload
+load
+grep -q "^waveform missing" $S/status || fail "waveform after mv: $(head -1 $S/status)"
+f0=$(fval frames)
+kmsfill & kms=$!
+sleep 2
+mv /wbf /lib/firmware/eink_waveform.wbf
+wait_for 'grep -q "^waveform loaded" $S/status' 10 || fail "late waveform: $(head -1 $S/status)"
+drawn "a frame from before the waveform"
+kill $kms
+wait $kms
+idle
+log "late waveform: $(fake)"
 rm /lib/firmware/eink_sleep.gray
 unload
 load
