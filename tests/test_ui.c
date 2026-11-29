@@ -549,7 +549,7 @@ TEST(ui_settle_pass_and_frames_ask_for_no_cleaning_update)
 	CHECK_EQ(r.req[0].mode, 4);
 	CHECK_EQ(r.req[0].once, true);
 	CHECK_EQ(step(&r, 1200, &wait), EPD_UI_SEND);
-	EXPECT_REQ(&r, 8, 1, 8, 1, 5, 0x1000, 0);
+	EXPECT_REQ(&r, 8, 1, 8, 1, 255, 0, 0);
 	CHECK_EQ(r.req[0].no_clean, true);
 	CHECK_EQ(r.req[0].once, false);
 	epd_ui_release(&r.ui);
@@ -748,9 +748,52 @@ TEST(ui_gc16_cancels_a_pending_big_burst)
 
 TEST(ui_regal_modes_are_debounced)
 {
+	static const int m[] = { EPD_UI_REGAL, EPD_UI_REGALPLUS, EPD_UI_NIGHT, EPD_UI_SPEED };
+	struct ui_rig r;
+	u64 wait = 0;
+	size_t i;
+
+	for (i = 0; i < ARRAY_LEN(m); i++) {
+		ui_rig_init(&r, m[i]);
+		CHECK_EQ(frame(&r, 0), 1);
+		poke(&r, 0, 0);
+		CHECK_EQ(frame(&r, 50), 1);
+		EXPECT_REQ(&r, 0, 0, 8, 1, 4, m[i] == EPD_UI_SPEED ? 0x2000u : 0, 0);
+		if (m[i] == EPD_UI_SPEED) {
+			CHECK_EQ(step(&r, 5000, &wait), EPD_UI_IDLE);
+		} else {
+			CHECK_EQ(step(&r, 5000, &wait), EPD_UI_SEND);
+			EXPECT_REQ(&r, 0, 0, 8, 1, 255, 0, 0);
+		}
+		epd_ui_release(&r.ui);
+	}
+}
+
+TEST(ui_regal_modes_settle_like_normal)
+{
+	static const int modes[] = { EPD_UI_REGAL, EPD_UI_REGALPLUS, EPD_UI_NIGHT };
+	struct ui_rig r;
+	u64 wait = 0;
+	size_t i;
+
+	for (i = 0; i < ARRAY_LEN(modes); i++) {
+		ui_rig_init(&r, modes[i]);
+		CHECK_EQ(frame(&r, 0), 1);
+		poke(&r, 9, 1);
+		CHECK_EQ(frame(&r, 1000), 1);
+		poke(&r, 9, 1);
+		CHECK_EQ(frame(&r, 1050), 1);
+		CHECK_EQ(step(&r, 1200, &wait), EPD_UI_SEND);
+		EXPECT_REQ(&r, 8, 1, 8, 1, 255, 0, 0);
+		CHECK_EQ(r.req[0].no_clean, true);
+		epd_ui_release(&r.ui);
+	}
+}
+
+TEST(ui_regal_modes_can_settle_with_their_own_waveform)
+{
 	static const struct { int mode, wf; u32 flag; } m[] = {
 		{ EPD_UI_REGAL, 5, 0x1000 }, { EPD_UI_REGALPLUS, 16, 0 }, { EPD_UI_NIGHT, 15, 0x1000 },
-		{ EPD_UI_SPEED, 4, 0x2000 },
 	};
 	struct ui_rig r;
 	u64 wait = 0;
@@ -758,16 +801,15 @@ TEST(ui_regal_modes_are_debounced)
 
 	for (i = 0; i < ARRAY_LEN(m); i++) {
 		ui_rig_init(&r, m[i].mode);
+		r.cfg.settle_regal = true;
 		CHECK_EQ(frame(&r, 0), 1);
-		poke(&r, 0, 0);
-		CHECK_EQ(frame(&r, 50), 1);
-		EXPECT_REQ(&r, 0, 0, 8, 1, 4, m[i].mode == EPD_UI_SPEED ? 0x2000u : 0, 0);
-		if (m[i].mode == EPD_UI_SPEED) {
-			CHECK_EQ(step(&r, 5000, &wait), EPD_UI_IDLE);
-		} else {
-			CHECK_EQ(step(&r, 5000, &wait), EPD_UI_SEND);
-			EXPECT_REQ(&r, 0, 0, 8, 1, m[i].wf, m[i].flag, 0);
-		}
+		poke(&r, 9, 1);
+		CHECK_EQ(frame(&r, 1000), 1);
+		EXPECT_REQ(&r, 8, 1, 8, 1, m[i].wf, m[i].flag, 0);
+		poke(&r, 9, 1);
+		CHECK_EQ(frame(&r, 1050), 1);
+		CHECK_EQ(step(&r, 1200, &wait), EPD_UI_SEND);
+		EXPECT_REQ(&r, 8, 1, 8, 1, m[i].wf, m[i].flag, 0);
 		epd_ui_release(&r.ui);
 	}
 }
@@ -1038,7 +1080,7 @@ TEST(ui_gc16_frame_clears_the_transient_rows)
 	poke(&r, 17, 5);
 	CHECK_EQ(frame(&r, 2050), 1);
 	CHECK_EQ(step(&r, 2200, &wait), EPD_UI_SEND);
-	EXPECT_REQ(&r, 16, 5, 8, 1, 5, 0x1000, 0);
+	EXPECT_REQ(&r, 16, 5, 8, 1, 255, 0, 0);
 	epd_ui_release(&r.ui);
 }
 

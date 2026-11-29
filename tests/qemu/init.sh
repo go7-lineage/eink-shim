@@ -310,7 +310,7 @@ pattern white 4
 pattern black 4
 echo 1 > /sys/module/onyx_epd/parameters/a2_repeat || fail "a2_repeat 1"
 pattern white 4
-for q in aa_all settle_full fast_dither; do
+for q in aa_all settle_full fast_dither settle_regal; do
 	[ "$(cat /sys/module/onyx_epd/parameters/$q)" = N ] || fail "$q default: $(cat /sys/module/onyx_epd/parameters/$q)"
 	echo 1 > /sys/module/onyx_epd/parameters/$q || fail "$q 1"
 done

@@ -34,6 +34,10 @@ static bool gu_aa = true;
 module_param(gu_aa, bool, 0644);
 MODULE_PARM_DESC(gu_aa, "GC16 partial: pulse the white 4-neighbours of pixels turning white, as stock 4.3.1");
 
+static bool settle_regal;
+module_param(settle_regal, bool, 0644);
+MODULE_PARM_DESC(settle_regal, "Regal/Regal+/Night: redraw after fast frames with the mode's own waveform, as before, instead of GC16");
+
 static bool fast_read = true;
 module_param(fast_read, bool, 0644);
 MODULE_PARM_DESC(fast_read, "read imported frames through a cached mapping");
@@ -290,6 +294,7 @@ void epd_ui_work(struct work_struct *work)
 
 	mutex_lock(&p->in_lock);
 	p->ui_cfg.settle_full = READ_ONCE(epd_param_settle_full);
+	p->ui_cfg.settle_regal = READ_ONCE(settle_regal);
 	st = epd_ui_step(&p->ui, &p->ui_cfg, epd_now_ms(), r, &n, &wait);
 	mutex_unlock(&p->in_lock);
 	if (st == EPD_UI_WAIT) {

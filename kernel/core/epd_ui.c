@@ -524,10 +524,12 @@ enum epd_ui_step epd_ui_step(struct epd_ui *u, const struct epd_ui_cfg *cfg, u64
 		a = u->gc_pending ? u->dirty : u->burst;
 		b = u->transient;
 	} else if (u->settle_mode >= 0) {
+		const struct ui_mode *sm = cfg->settle_regal ? ui_mode(u->settle_mode) : &ui_modes[EPD_UI_NORMAL];
+
 		gc16 = false;
 		full = cfg->settle_full;
-		wf = ui_mode(u->settle_mode)->wf;
-		flag = ui_mode(u->settle_mode)->flag;
+		wf = sm->wf;
+		flag = sm->flag;
 		quiet = UI_SETTLE_MS;
 		a = u->transient;
 		b = NULL;
