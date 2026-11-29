@@ -304,13 +304,13 @@ pattern black 14
 [ "$(period 1)" -ge 20000 ] || fail "frame period $(period 1) us with frame_us 20000"
 echo 0 > /sys/module/onyx_epd/parameters/frame_us || fail "frame_us 0"
 [ "$(cat /sys/module/onyx_epd/parameters/a2_repeat)" = Y ] || fail "a2_repeat default: $(cat /sys/module/onyx_epd/parameters/a2_repeat)"
-[ "$(cat /sys/module/onyx_epd/parameters/y1_ordered)" = N ] || fail "y1_ordered default: $(cat /sys/module/onyx_epd/parameters/y1_ordered)"
+[ "$(cat /sys/module/onyx_epd/parameters/y1_ordered)" = Y ] || fail "y1_ordered default: $(cat /sys/module/onyx_epd/parameters/y1_ordered)"
 echo 0 > /sys/module/onyx_epd/parameters/a2_repeat || fail "a2_repeat 0"
 pattern white 4
 pattern black 4
 echo 1 > /sys/module/onyx_epd/parameters/a2_repeat || fail "a2_repeat 1"
 pattern white 4
-for q in aa_all settle_full; do
+for q in aa_all settle_full fast_dither; do
 	[ "$(cat /sys/module/onyx_epd/parameters/$q)" = N ] || fail "$q default: $(cat /sys/module/onyx_epd/parameters/$q)"
 	echo 1 > /sys/module/onyx_epd/parameters/$q || fail "$q 1"
 done

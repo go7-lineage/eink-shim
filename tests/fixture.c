@@ -47,7 +47,7 @@ const struct wbf_blob *fixture_wbf(void)
 
 unsigned int fixture_plain_frames(unsigned int slot, unsigned int temp)
 {
-	static const u8 n[FIX_MODES] = { 2, 4, 6, 2, 5, 1, 3, 1, 2, 5, 5 };
+	static const u8 n[FIX_MODES] = { 2, 7, 6, 2, 5, 1, 6, 1, 2, 5, 5 };
 
 	(void)temp;
 	return n[slot];

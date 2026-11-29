@@ -249,14 +249,14 @@ TEST(convert_ordered_dither_tiles_from_the_origin)
 		CHECK_MEM(part + y * 40 + 11, full + y * 40 + 11, 21);
 }
 
-TEST(convert_ordered_dither_coverage_follows_grey)
+TEST(convert_ordered_dither_coverage_follows_the_grey_level)
 {
+	int g, prev = 0, level_white[16] = { 0 };
 	u8 tile[64];
-	int g, prev = 0;
 	u32 y, i;
 
 	for (g = 0; g < 256; g++) {
-		int white = 0;
+		int white = 0, level = g / 16;
 
 		memset(tile, g, sizeof(tile));
 		for (y = 0; y < 8; y++)
@@ -264,10 +264,14 @@ TEST(convert_ordered_dither_coverage_follows_grey)
 		for (i = 0; i < 64; i++)
 			white += tile[i] == 0xff;
 		CHECK(white >= prev);
-		CHECK(white * 255 / 64 <= g + 4 && white * 255 / 64 >= g - 8);
+		if (g % 16 == 0)
+			level_white[level] = white;
+		CHECK_EQ(white, level_white[level]);
+		CHECK(white * 255 / 64 <= level * 17 + 4 && white * 255 / 64 >= level * 17 - 8);
 		prev = white;
 	}
-	CHECK_EQ(prev, 64);
+	CHECK_EQ(level_white[0], 0);
+	CHECK_EQ(level_white[15], 64);
 }
 
 static void aa_reference(const u8 *lv, size_t stride, u32 w, u32 h, u8 *mark, int shift)

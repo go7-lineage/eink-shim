@@ -555,6 +555,41 @@ TEST(ui_settle_pass_and_frames_ask_for_no_cleaning_update)
 	epd_ui_release(&r.ui);
 }
 
+TEST(ui_transient_frames_are_plain_black_and_white)
+{
+	static const int modes[] = { EPD_UI_NORMAL, EPD_UI_REGAL, EPD_UI_REGALPLUS, EPD_UI_NIGHT };
+	struct ui_rig r;
+	size_t i;
+
+	for (i = 0; i < ARRAY_LEN(modes); i++) {
+		ui_rig_init(&r, modes[i]);
+		CHECK_EQ(frame(&r, 0), 1);
+		poke(&r, 9, 1);
+		CHECK_EQ(frame(&r, 1000), 1);
+		poke(&r, 9, 1);
+		CHECK_EQ(frame(&r, 1050), 1);
+		EXPECT_REQ(&r, 8, 1, 8, 1, 4, 0, 0);
+		CHECK_EQ(r.req[0].once, true);
+		epd_ui_release(&r.ui);
+	}
+}
+
+TEST(ui_transient_frames_are_dithered_when_configured)
+{
+	struct ui_rig r;
+
+	ui_rig_init(&r, EPD_UI_NORMAL);
+	r.cfg.fast_dither = true;
+	CHECK_EQ(frame(&r, 0), 1);
+	poke(&r, 9, 1);
+	CHECK_EQ(frame(&r, 1000), 1);
+	poke(&r, 9, 1);
+	CHECK_EQ(frame(&r, 1050), 1);
+	EXPECT_REQ(&r, 8, 1, 8, 1, 4, 0x2000, 0);
+	CHECK_EQ(r.req[0].once, true);
+	epd_ui_release(&r.ui);
+}
+
 TEST(ui_settle_pass_is_full_when_configured)
 {
 	struct ui_rig r;
@@ -605,7 +640,7 @@ TEST(ui_debounced_mode_settles_after_a_burst)
 	CHECK_EQ(step(&r, 10, &wait), EPD_UI_IDLE);
 	poke(&r, 9, 1);
 	CHECK_EQ(frame(&r, 99), 1);
-	EXPECT_REQ(&r, 8, 1, 8, 1, 4, 0x2000, 0);
+	EXPECT_REQ(&r, 8, 1, 8, 1, 4, 0, 0);
 	CHECK_EQ(r.req[0].once, true);
 	CHECK_EQ(step(&r, 149, &wait), EPD_UI_WAIT);
 	CHECK_EQ(wait, 100);
@@ -726,7 +761,7 @@ TEST(ui_regal_modes_are_debounced)
 		CHECK_EQ(frame(&r, 0), 1);
 		poke(&r, 0, 0);
 		CHECK_EQ(frame(&r, 50), 1);
-		EXPECT_REQ(&r, 0, 0, 8, 1, 4, 0x2000, 0);
+		EXPECT_REQ(&r, 0, 0, 8, 1, 4, m[i].mode == EPD_UI_SPEED ? 0x2000u : 0, 0);
 		if (m[i].mode == EPD_UI_SPEED) {
 			CHECK_EQ(step(&r, 5000, &wait), EPD_UI_IDLE);
 		} else {
@@ -897,7 +932,7 @@ TEST(ui_settle_covers_only_the_transient_rows)
 	EXPECT_REQ(&r, 0, 12, W, 1, 255, 0, 0);
 	poke(&r, 9, 3);
 	CHECK_EQ(frame(&r, 1050), 1);
-	EXPECT_REQ(&r, 8, 3, 8, 1, 4, 0x2000, 0);
+	EXPECT_REQ(&r, 8, 3, 8, 1, 4, 0, 0);
 	CHECK_EQ(step(&r, 1200, &wait), EPD_UI_SEND);
 	EXPECT_REQ(&r, 8, 3, 8, 1, 255, 0, 0);
 	CHECK_EQ(step(&r, 1300, &wait), EPD_UI_IDLE);
@@ -969,7 +1004,7 @@ TEST(ui_unreadable_frame_makes_the_next_pass_full_screen)
 	poke(&r, 0, 0);
 	CHECK_EQ(frame(&r, 1000), 1);
 	r.n = epd_ui_frame(&r.ui, &r.cfg, r.fb, W * 4 - 1, LEN, 1050, r.req, &r.cut);
-	EXPECT_REQ(&r, 0, 0, W, H, 4, 0x2000, 0);
+	EXPECT_REQ(&r, 0, 0, W, H, 4, 0, 0);
 	CHECK_EQ(step(&r, 1200, &wait), EPD_UI_SEND);
 	EXPECT_REQ(&r, 0, 0, W, H, 255, 0, 0);
 
@@ -1148,7 +1183,7 @@ TEST(ui_flash_replaces_a_pending_settle_pass)
 	CHECK_EQ(frame(&r, 0), 1);
 	poke(&r, 9, 1);
 	CHECK_EQ(frame(&r, 99), 1);
-	EXPECT_REQ(&r, 8, 1, 8, 1, 4, 0x2000, 0);
+	EXPECT_REQ(&r, 8, 1, 8, 1, 4, 0, 0);
 	CHECK_EQ(epd_ui_flash(&r.ui, 99), 0);
 	CHECK_EQ(step(&r, 248, &wait), EPD_UI_WAIT);
 	CHECK_EQ(wait, 1);

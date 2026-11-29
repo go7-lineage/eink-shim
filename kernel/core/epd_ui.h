@@ -14,6 +14,7 @@ struct epd_ui_cfg {
 	int big_pct;
 	int a2cut;
 	bool settle_full;
+	bool fast_dither;
 };
 
 struct epd_ui_span {

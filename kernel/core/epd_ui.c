@@ -35,7 +35,8 @@ static const struct ui_mode ui_modes[EPD_UI_NMODES] = {
 	[EPD_UI_NIGHT] = { "night", 15, 0x1000, true, true },
 };
 
-static const struct ui_mode ui_a2 = { "a2", 4, 0x2000, false, false };
+static const struct ui_mode ui_a2 = { "a2", 4, 0, false, false };
+static const struct ui_mode ui_a2_dither = { "a2", 4, 0x2000, false, false };
 
 #define UI_GC_WF	2
 #define UI_GC_FLAG	0x1000
@@ -478,7 +479,7 @@ int epd_ui_frame(struct epd_ui *u, const struct epd_ui_cfg *cfg, const u8 *rgba,
 	}
 	if (d.kind == UI_TRANSIENT) {
 		u->settle_mode = cfg->mode;
-		m = &ui_a2;
+		m = cfg->fast_dither ? &ui_a2_dither : &ui_a2;
 	}
 	if (!tracked) {
 		u->untracked = true;

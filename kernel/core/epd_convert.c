@@ -199,7 +199,7 @@ void epd_dither_y1_ordered(u8 *buf, u32 w, u32 h, size_t stride, u32 x0, u32 y0)
 		u8 t[16];
 
 		for (i = 0; i < 16; i++)
-			t[i] = (u8)((2 * bayer8[(y0 + y) & 7][(x0 + i) & 7] + 1) * 255 >> 7);
+			t[i] = (u8)((2 * bayer8[(y0 + y) & 7][(x0 + i) & 7] + 1) * 15 >> 7 << 4 | 15);
 #ifdef EPD_NEON
 		epd_threshold16_neon(buf, w, t);
 #else

@@ -70,12 +70,26 @@ static void rig_init(struct rig *r)
 	rig_init_cfg(r, &c);
 }
 
-static void rig_init_plain(struct rig *r)
+#define PLAIN_CUT	3
+
+static void rig_init_plain_cut(struct rig *r, u8 cut)
 {
 	struct epd_engine_cfg c = base_cfg(r);
 
 	c.tables.a2_clean_mode = 2;
+	c.tables.cut = cut;
+	c.tables.fill_zero = true;
 	rig_init_wbf(r, &c, fixture_plain_wbf());
+}
+
+static void rig_init_plain(struct rig *r)
+{
+	rig_init_plain_cut(r, PLAIN_CUT);
+}
+
+static int plain_frames(unsigned int slot)
+{
+	return (int)fixture_plain_frames(slot, 0) - (slot == 1 || slot == 6 ? PLAIN_CUT : 0);
 }
 
 static void rig_free(struct rig *r)
@@ -1034,7 +1048,7 @@ TEST(engine_a2_uses_du_from_greys)
 		CHECK_EQ(submit(&r, 0, 0, W, H, A2, true, 1), 0);
 		CHECK_EQ(epd_engine_tick(r.e, r.frame), 1);
 		CHECK_EQ(drive_at(&r, 5, 2), level < 8 ? 2 : 1);
-		CHECK_EQ(run(&r), (int)fixture_plain_frames(1, 0) - 1);
+		CHECK_EQ(run(&r), plain_frames(1) - 1);
 		CHECK(shows(&r, level < 8 ? 15 : 0));
 		rig_free(&r);
 	}
@@ -1064,7 +1078,7 @@ static void a2_passes(u8 from, const u8 *steps, size_t n)
 	for (i = 0; i + 1 < n; i += 2) {
 		fill(&r, steps[i]);
 		CHECK_EQ(submit(&r, 0, 0, W, H, A2, true, 1), 0);
-		CHECK_EQ(run(&r), (int)fixture_plain_frames(6, 0));
+		CHECK_EQ(run(&r), plain_frames(6));
 		CHECK_EQ(epd_engine_level(r.e, 5, 2), steps[i + 1]);
 		CHECK_EQ(epd_engine_level(r.e, W - 1, H - 1), steps[i + 1]);
 	}
@@ -1096,11 +1110,11 @@ TEST(engine_stage_level_becomes_a_grey_once_an_update_accepts_it)
 	settle(&r, 0);
 	fill(&r, 15);
 	CHECK_EQ(submit(&r, 0, 0, W, H, A2, true, 1), 0);
-	CHECK_EQ(run(&r), (int)fixture_plain_frames(6, 0));
+	CHECK_EQ(run(&r), plain_frames(6));
 	CHECK(shows(&r, 12));
 	fill(&r, 15);
 	CHECK_EQ(submit(&r, 0, 0, W, H, A2, true, 3), 0);
-	CHECK_EQ(run(&r), (int)fixture_plain_frames(1, 0));
+	CHECK_EQ(run(&r), plain_frames(1));
 	CHECK_EQ(epd_engine_level(r.e, 5, 2), 15);
 	rig_free(&r);
 }
@@ -1108,7 +1122,7 @@ TEST(engine_stage_level_becomes_a_grey_once_an_update_accepts_it)
 TEST(engine_a2_repeat_runs_until_the_target)
 {
 	struct rig r;
-	int n = (int)fixture_plain_frames(6, 0), f;
+	int n = plain_frames(6), f;
 
 	rig_init_plain(&r);
 	settle(&r, 0);
@@ -1158,7 +1172,7 @@ TEST(engine_a2_repeat_covers_only_its_pixels)
 TEST(engine_newer_update_ends_a_repeat)
 {
 	struct rig r;
-	int n = (int)fixture_plain_frames(6, 0), f;
+	int n = plain_frames(6), f;
 
 	rig_init_plain(&r);
 	settle(&r, 0);
@@ -1185,7 +1199,7 @@ TEST(engine_newer_update_ends_a_repeat)
 TEST(engine_unchanged_pixel_of_a_newer_update_ends_a_repeat)
 {
 	struct rig r;
-	int n = (int)fixture_plain_frames(6, 0), f;
+	int n = plain_frames(6), f;
 
 	rig_init_plain(&r);
 	settle(&r, 0);
@@ -1203,6 +1217,25 @@ TEST(engine_unchanged_pixel_of_a_newer_update_ends_a_repeat)
 	rig_free(&r);
 }
 
+TEST(engine_uncut_a2_is_one_complete_pass)
+{
+	struct rig r;
+
+	rig_init_plain_cut(&r, 0);
+	settle(&r, 0);
+	fill(&r, 15);
+	CHECK_EQ(submit_repeat(&r, 0, 0, W, H, A2, 1), 0);
+	CHECK_EQ(run(&r), (int)fixture_plain_frames(6, 0));
+	CHECK(!epd_engine_busy(r.e));
+	CHECK_EQ(r.ndone, 1);
+	CHECK_EQ(epd_engine_level(r.e, 5, 2), 15);
+	fill(&r, 0);
+	CHECK_EQ(submit_repeat(&r, 0, 0, W, H, A2, 2), 0);
+	CHECK_EQ(run(&r), (int)fixture_plain_frames(6, 0));
+	CHECK_EQ(epd_engine_level(r.e, 5, 2), 0);
+	rig_free(&r);
+}
+
 TEST(engine_repeat_only_applies_to_staged_waveforms)
 {
 	struct rig r;
@@ -1211,7 +1244,7 @@ TEST(engine_repeat_only_applies_to_staged_waveforms)
 	settle(&r, 0);
 	fill(&r, 15);
 	CHECK_EQ(submit_repeat(&r, 0, 0, W, H, DU, 1), 0);
-	CHECK_EQ(run(&r), (int)fixture_plain_frames(1, 0));
+	CHECK_EQ(run(&r), plain_frames(1));
 	CHECK(shows(&r, 15));
 	rig_free(&r);
 }
@@ -1219,7 +1252,7 @@ TEST(engine_repeat_only_applies_to_staged_waveforms)
 TEST(engine_last_a2_repeat_touches_up_the_neighbours)
 {
 	struct rig r;
-	int n = (int)fixture_plain_frames(6, 0), f;
+	int n = plain_frames(6), f;
 	u32 x, y;
 
 	rig_init_plain(&r);
@@ -1256,7 +1289,7 @@ TEST(engine_last_a2_repeat_touches_up_the_neighbours)
 TEST(engine_a2_touch_up_reaches_past_the_update_and_stops_at_the_screen_edge)
 {
 	struct rig r;
-	int n = (int)fixture_plain_frames(6, 0), f;
+	int n = plain_frames(6), f;
 
 	rig_init_plain(&r);
 	settle(&r, 0);
