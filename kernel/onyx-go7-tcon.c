@@ -163,22 +163,18 @@ static int mxo_probe(struct i2c_client *client)
 
 static int mxo_suspend(struct device *dev)
 {
-	struct mxo *mxo = dev_get_drvdata(dev);
-
-	gpiod_set_value_cansleep(mxo->reset, 1);
+	mxo_power_off(dev_get_drvdata(dev));
 	return 0;
 }
 
 static int mxo_resume(struct device *dev)
 {
-	struct mxo *mxo = dev_get_drvdata(dev);
-
-	gpiod_set_value_cansleep(mxo->reset, 0);
-	usleep_range(3000, 3500);
-	return 0;
+	return mxo_power_on(dev_get_drvdata(dev));
 }
 
-static DEFINE_SIMPLE_DEV_PM_OPS(mxo_pm_ops, mxo_suspend, mxo_resume);
+static const struct dev_pm_ops mxo_pm_ops = {
+	LATE_SYSTEM_SLEEP_PM_OPS(mxo_suspend, mxo_resume)
+};
 
 static const struct of_device_id mxo_of_match[] = {
 	{ .compatible = "onyx,go7-mxo1300" },

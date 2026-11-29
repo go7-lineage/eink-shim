@@ -7,6 +7,7 @@
 #include <linux/gpio/consumer.h>
 #include <linux/mod_devicetable.h>
 #include <linux/module.h>
+#include <linux/pm.h>
 
 #include <video/mipi_display.h>
 
@@ -136,6 +137,16 @@ static void go7_remove(struct mipi_dsi_device *dsi)
 	drm_panel_remove(&ctx->panel);
 }
 
+static int go7_resume(struct device *dev)
+{
+	struct go7_eink *ctx = dev_get_drvdata(dev);
+
+	ctx->inited = false;
+	return 0;
+}
+
+static DEFINE_SIMPLE_DEV_PM_OPS(go7_pm_ops, NULL, go7_resume);
+
 static const struct of_device_id go7_of_match[] = {
 	{ .compatible = "onyx,go7-eink-dsi" },
 	{ }
@@ -146,6 +157,7 @@ static struct mipi_dsi_driver go7_driver = {
 	.driver = {
 		.name = "panel-onyx-go7-eink",
 		.of_match_table = go7_of_match,
+		.pm = pm_sleep_ptr(&go7_pm_ops),
 	},
 	.probe = go7_probe,
 	.remove = go7_remove,
