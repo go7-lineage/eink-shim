@@ -16,6 +16,7 @@ struct epd_ui_cfg {
 	bool settle_full;
 	bool fast_dither;
 	bool settle_regal;
+	bool burst_a2;
 };
 
 struct epd_ui_span {

@@ -214,6 +214,75 @@ TEST(ui_modes_pick_waveform_and_flags)
 	}
 }
 
+TEST(ui_debounced_bursts_are_jumps_with_the_mode_waveform)
+{
+	static const struct { int mode, wf; u32 flag; } want[] = {
+		{ EPD_UI_NORMAL, 255, 0 }, { EPD_UI_REGAL, 5, 0x1000 }, { EPD_UI_REGALPLUS, 16, 0 },
+		{ EPD_UI_NIGHT, 15, 0x1000 },
+	};
+	struct ui_rig r;
+	u64 wait = 0;
+	size_t i;
+	u32 k;
+
+	for (i = 0; i < ARRAY_LEN(want); i++) {
+		ui_rig_init(&r, want[i].mode);
+		r.cfg.big_pct = 50;
+		CHECK_EQ(frame(&r, 1000), 1);
+		CHECK(r.req[0].jump);
+		for (k = 0; k < 6; k++) {
+			poke_rows(&r, 2 + k, 4 + k);
+			CHECK_EQ(frame(&r, 2000 + 10 * k), 1);
+			EXPECT_REQ(&r, 0, 2 + k, W, 2, want[i].wf, want[i].flag, 0);
+			CHECK(r.req[0].jump);
+			CHECK(!r.req[0].once);
+			CHECK(r.req[0].no_clean);
+		}
+		CHECK_EQ(step(&r, 5000, &wait), EPD_UI_IDLE);
+		epd_ui_release(&r.ui);
+	}
+}
+
+TEST(ui_burst_a2_keeps_fast_frames_that_are_no_jumps)
+{
+	struct ui_rig r;
+	u64 wait = 0;
+
+	ui_rig_init(&r, EPD_UI_NORMAL);
+	r.cfg.burst_a2 = true;
+	CHECK_EQ(frame(&r, 1000), 1);
+	CHECK(!r.req[0].jump);
+	poke_rows(&r, 2, 4);
+	CHECK_EQ(frame(&r, 2000), 1);
+	EXPECT_REQ(&r, 0, 2, W, 2, 255, 0, 0);
+	CHECK(!r.req[0].jump);
+	poke_rows(&r, 3, 5);
+	CHECK_EQ(frame(&r, 2010), 1);
+	EXPECT_REQ(&r, 0, 3, W, 2, 4, 0, 0);
+	CHECK(!r.req[0].jump);
+	CHECK(r.req[0].once);
+	CHECK_EQ(step(&r, 2160, &wait), EPD_UI_SEND);
+	EXPECT_REQ(&r, 0, 3, W, 2, 255, 0, 0);
+	CHECK(!r.req[0].jump);
+	epd_ui_release(&r.ui);
+}
+
+TEST(ui_speed_frames_are_no_jumps)
+{
+	struct ui_rig r;
+
+	ui_rig_init(&r, EPD_UI_SPEED);
+	CHECK_EQ(frame(&r, 1000), 1);
+	CHECK(!r.req[0].jump);
+	poke(&r, 0, 0);
+	CHECK_EQ(frame(&r, 2000), 1);
+	CHECK(!r.req[0].jump);
+	poke(&r, 0, 0);
+	CHECK_EQ(frame(&r, 2010), 1);
+	CHECK(!r.req[0].jump);
+	epd_ui_release(&r.ui);
+}
+
 TEST(ui_mode_change_refreshes_and_reports_the_cut)
 {
 	struct ui_rig r;
@@ -539,6 +608,7 @@ TEST(ui_settle_pass_and_frames_ask_for_no_cleaning_update)
 	u64 wait = 0;
 
 	ui_rig_init(&r, EPD_UI_REGAL);
+	r.cfg.burst_a2 = true;
 	CHECK_EQ(frame(&r, 0), 1);
 	poke(&r, 9, 1);
 	CHECK_EQ(frame(&r, 1000), 1);
@@ -563,6 +633,7 @@ TEST(ui_transient_frames_are_plain_black_and_white)
 
 	for (i = 0; i < ARRAY_LEN(modes); i++) {
 		ui_rig_init(&r, modes[i]);
+		r.cfg.burst_a2 = true;
 		CHECK_EQ(frame(&r, 0), 1);
 		poke(&r, 9, 1);
 		CHECK_EQ(frame(&r, 1000), 1);
@@ -579,6 +650,7 @@ TEST(ui_transient_frames_are_dithered_when_configured)
 	struct ui_rig r;
 
 	ui_rig_init(&r, EPD_UI_NORMAL);
+	r.cfg.burst_a2 = true;
 	r.cfg.fast_dither = true;
 	CHECK_EQ(frame(&r, 0), 1);
 	poke(&r, 9, 1);
@@ -596,6 +668,7 @@ TEST(ui_settle_pass_is_full_when_configured)
 	u64 wait = 0;
 
 	ui_rig_init(&r, EPD_UI_NORMAL);
+	r.cfg.burst_a2 = true;
 	r.cfg.settle_full = true;
 	CHECK_EQ(frame(&r, 0), 1);
 	poke(&r, 9, 1);
@@ -635,6 +708,7 @@ TEST(ui_debounced_mode_settles_after_a_burst)
 	u64 wait = 0;
 
 	ui_rig_init(&r, EPD_UI_NORMAL);
+	r.cfg.burst_a2 = true;
 	CHECK_EQ(frame(&r, 0), 1);
 	EXPECT_REQ(&r, 0, 0, W, H, 2, 0x1000, 1);
 	CHECK_EQ(step(&r, 10, &wait), EPD_UI_IDLE);
@@ -755,6 +829,7 @@ TEST(ui_regal_modes_are_debounced)
 
 	for (i = 0; i < ARRAY_LEN(m); i++) {
 		ui_rig_init(&r, m[i]);
+		r.cfg.burst_a2 = true;
 		CHECK_EQ(frame(&r, 0), 1);
 		poke(&r, 0, 0);
 		CHECK_EQ(frame(&r, 50), 1);
@@ -778,6 +853,7 @@ TEST(ui_regal_modes_settle_like_normal)
 
 	for (i = 0; i < ARRAY_LEN(modes); i++) {
 		ui_rig_init(&r, modes[i]);
+		r.cfg.burst_a2 = true;
 		CHECK_EQ(frame(&r, 0), 1);
 		poke(&r, 9, 1);
 		CHECK_EQ(frame(&r, 1000), 1);
@@ -801,6 +877,7 @@ TEST(ui_regal_modes_can_settle_with_their_own_waveform)
 
 	for (i = 0; i < ARRAY_LEN(m); i++) {
 		ui_rig_init(&r, m[i].mode);
+		r.cfg.burst_a2 = true;
 		r.cfg.settle_regal = true;
 		CHECK_EQ(frame(&r, 0), 1);
 		poke(&r, 9, 1);
@@ -968,6 +1045,7 @@ TEST(ui_settle_covers_only_the_transient_rows)
 	u64 wait = 0;
 
 	ui_rig_init(&r, EPD_UI_NORMAL);
+	r.cfg.burst_a2 = true;
 	CHECK_EQ(frame(&r, 0), 1);
 	poke_rows(&r, 12, 13);
 	CHECK_EQ(frame(&r, 1000), 1);
@@ -988,6 +1066,7 @@ TEST(ui_big_burst_pass_also_covers_unsettled_transient_rows)
 	u64 wait = 0;
 
 	ui_rig_init(&r, EPD_UI_NORMAL);
+	r.cfg.burst_a2 = true;
 	CHECK_EQ(frame(&r, 0), 1);
 	poke(&r, 1, 1);
 	CHECK_EQ(frame(&r, 1000), 1);
@@ -1017,6 +1096,7 @@ TEST(ui_debounced_modes_have_no_big_burst_pass)
 
 	for (i = 0; i < ARRAY_LEN(modes); i++) {
 		ui_rig_init(&r, modes[i]);
+		r.cfg.burst_a2 = true;
 		r.cfg.big_pct = 50;
 		CHECK_EQ(frame(&r, 0), 1);
 		poke_rows(&r, 0, H);
@@ -1042,6 +1122,7 @@ TEST(ui_unreadable_frame_makes_the_next_pass_full_screen)
 	u64 wait = 0;
 
 	ui_rig_init(&r, EPD_UI_NORMAL);
+	r.cfg.burst_a2 = true;
 	CHECK_EQ(frame(&r, 0), 1);
 	poke(&r, 0, 0);
 	CHECK_EQ(frame(&r, 1000), 1);
@@ -1065,6 +1146,7 @@ TEST(ui_gc16_frame_clears_the_transient_rows)
 	u64 wait = 0;
 
 	ui_rig_init(&r, EPD_UI_NORMAL);
+	r.cfg.burst_a2 = true;
 	CHECK_EQ(frame(&r, 0), 1);
 	poke(&r, 0, 0);
 	CHECK_EQ(frame(&r, 1000), 1);
@@ -1222,6 +1304,7 @@ TEST(ui_flash_replaces_a_pending_settle_pass)
 	u64 wait = 0;
 
 	ui_rig_init(&r, EPD_UI_NORMAL);
+	r.cfg.burst_a2 = true;
 	CHECK_EQ(frame(&r, 0), 1);
 	poke(&r, 9, 1);
 	CHECK_EQ(frame(&r, 99), 1);

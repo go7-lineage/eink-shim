@@ -238,6 +238,28 @@ TEST(policy_group_barrier_is_only_on_the_first)
 	EXPECT(d[2], GC16, true, false);
 }
 
+TEST(policy_jump_waits_for_the_engine_with_all_its_strips)
+{
+	struct epd_request r[2] = {
+		{ .width = 8, .height = 2, .mode = AUTO, .marker = 1, .no_clean = true, .jump = true },
+		{ .top = 10, .width = 8, .height = 2, .mode = AUTO, .marker = 1, .no_clean = true, .jump = true },
+	};
+	struct epd_decision d[2], plain;
+	struct epd_policy p;
+
+	epd_policy_init(&p, true);
+	apply(&p, AUTO, 0, 0);
+	memset(d, 0xee, sizeof(d));
+	epd_policy_apply_group(&p, r, 2, d);
+	EXPECT(d[0], GC16, false, true);
+	EXPECT(d[1], GC16, false, false);
+	CHECK(d[0].jump);
+	CHECK(d[1].jump);
+	plain = apply(&p, AUTO, 0, 0);
+	EXPECT(plain, GC16, false, false);
+	CHECK(!plain.jump);
+}
+
 static struct epd_decision dec(u16 left, u16 top, u16 w, u16 h, int mode, bool full, u32 marker)
 {
 	struct epd_decision d = { .upd = { .top = top, .left = left, .width = w, .height = h, .mode = mode,
@@ -540,6 +562,70 @@ TEST(queue_does_not_merge_rectangles_that_only_touch)
 		epd_queue_push(&q, &d);
 		CHECK_EQ(q.n, 2);
 	}
+}
+
+static struct epd_decision jump(u16 left, u16 top, u16 w, u16 h, int mode, bool full, u32 marker, bool barrier)
+{
+	struct epd_decision d = dec(left, top, w, h, mode, full, marker);
+
+	d.jump = true;
+	d.barrier = barrier;
+	return d;
+}
+
+TEST(queue_partial_jumps_wait_as_one_box)
+{
+	struct epd_queue q;
+	struct epd_decision d, out;
+
+	epd_queue_init(&q);
+	q.merge = true;
+	d = jump(0, 0, 8, 8, GC16, false, 1, true);
+	epd_queue_push(&q, &d);
+	d = jump(16, 20, 8, 4, GC16, false, 2, false);
+	epd_queue_push(&q, &d);
+	d = jump(4, 30, 8, 2, GC16, false, 3, true);
+	epd_queue_push(&q, &d);
+	CHECK_EQ(q.n, 1);
+	CHECK_EQ(q.coalesced, 2);
+	CHECK(!epd_queue_pop(&q, true, &out));
+	CHECK(epd_queue_pop(&q, false, &out));
+	CHECK_EQ(out.upd.left, 0);
+	CHECK_EQ(out.upd.top, 0);
+	CHECK_EQ(out.upd.width, 24);
+	CHECK_EQ(out.upd.height, 32);
+	CHECK_EQ(out.upd.marker, 3);
+	CHECK(out.jump);
+	CHECK(out.barrier);
+	CHECK(!epd_queue_pop(&q, false, &out));
+}
+
+TEST(queue_jump_joins_only_partial_jumps_of_its_kind_at_the_tail)
+{
+	struct epd_queue q;
+	struct epd_decision d;
+
+	epd_queue_init(&q);
+	q.merge = true;
+	d = jump(0, 0, 8, 8, GC16, true, 1, true);
+	epd_queue_push(&q, &d);
+	d = jump(16, 20, 8, 4, GC16, true, 2, true);
+	epd_queue_push(&q, &d);
+	CHECK_EQ(q.n, 2);
+	d = dec(0, 0, 8, 8, GC16, false, 3);
+	epd_queue_push(&q, &d);
+	d = jump(16, 20, 8, 4, GC16, false, 4, true);
+	epd_queue_push(&q, &d);
+	CHECK_EQ(q.n, 4);
+	d = jump(16, 20, 8, 4, REGAL, false, 5, true);
+	epd_queue_push(&q, &d);
+	d = jump(0, 0, 8, 8, GC16, false, 6, true);
+	epd_queue_push(&q, &d);
+	CHECK_EQ(q.n, 6);
+	d = dec(0, 8, 8, 8, GC16, false, 7);
+	epd_queue_push(&q, &d);
+	CHECK_EQ(q.n, 7);
+	CHECK_EQ(q.coalesced, 0);
 }
 
 static bool clip(s32 left, s32 top, s32 width, s32 height, struct epd_request *r)

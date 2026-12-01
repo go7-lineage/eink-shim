@@ -12,12 +12,14 @@ struct epd_request {
 	u32 flags;
 	bool once;
 	bool no_clean;
+	bool jump;
 };
 
 struct epd_decision {
 	struct epd_update upd;
 	u32 flags;
 	bool barrier;
+	bool jump;
 };
 
 struct epd_policy {

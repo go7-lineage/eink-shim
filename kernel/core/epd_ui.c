@@ -317,7 +317,7 @@ struct ui_decision {
 	bool new_burst;
 };
 
-static void ui_decide(struct epd_ui *u, int mode, int gc_interval, u64 now, struct ui_decision *d)
+static void ui_decide(struct epd_ui *u, int mode, int gc_interval, bool fast, u64 now, struct ui_decision *d)
 {
 	bool had = u->have_frame, gc = false, due = false;
 	u64 since = had && now > u->last_frame ? now - u->last_frame : 0;
@@ -346,7 +346,7 @@ static void ui_decide(struct epd_ui *u, int mode, int gc_interval, u64 now, stru
 	if (gc) {
 		u->settled = 0;
 		d->kind = UI_GC16;
-	} else if (ui_mode(mode)->debounced && !QUIET_FOR(UI_BURST_MS)) {
+	} else if (fast && ui_mode(mode)->debounced && !QUIET_FOR(UI_BURST_MS)) {
 		d->kind = UI_TRANSIENT;
 	} else {
 		d->kind = UI_NORMAL;
@@ -365,6 +365,7 @@ static void ui_upd(struct epd_request *r, u32 x, u32 y, u32 w, u32 h, int wf, u3
 {
 	r->once = false;
 	r->no_clean = false;
+	r->jump = false;
 	r->top = (u16)y;
 	r->left = (u16)x;
 	r->width = (u16)w;
@@ -453,13 +454,13 @@ int epd_ui_frame(struct epd_ui *u, const struct epd_ui_cfg *cfg, const u8 *rgba,
 	const struct ui_mode *m = ui_mode(cfg->mode);
 	struct ui_decision d;
 	enum ui_diff diff = ui_diff(u, rgba, pitch, len);
-	bool tracked = diff == UI_CHANGED;
+	bool tracked = diff == UI_CHANGED, jump = m->debounced && !cfg->burst_a2;
 	int marker, n, i;
 
 	*cut = -1;
 	if (diff == UI_UNCHANGED)
 		return 0;
-	ui_decide(u, cfg->mode, cfg->gc_interval, now, &d);
+	ui_decide(u, cfg->mode, cfg->gc_interval, !jump, now, &d);
 	if (d.mode_changed)
 		*cut = m->debounced ? 0 : cfg->a2cut < 0 ? -1 : cfg->a2cut > 9 ? 9 : cfg->a2cut;
 	marker = ui_marker(u);
@@ -475,6 +476,8 @@ int epd_ui_frame(struct epd_ui *u, const struct epd_ui_cfg *cfg, const u8 *rgba,
 		}
 		if (tracked)
 			ui_burst_merge(u);
+		for (i = 0; i < n; i++)
+			out[i].jump = jump;
 		return n;
 	}
 	if (d.kind == UI_TRANSIENT) {
@@ -487,6 +490,7 @@ int epd_ui_frame(struct epd_ui *u, const struct epd_ui_cfg *cfg, const u8 *rgba,
 		ui_upd(out, 0, 0, u->w, u->h, m->wf, m->flag, false, marker);
 		out->once = d.kind == UI_TRANSIENT;
 		out->no_clean = !cfg->settle_full;
+		out->jump = jump;
 		return 1;
 	}
 	ui_spans_merge(u->h, u->dirty, u->rows);
@@ -497,6 +501,7 @@ int epd_ui_frame(struct epd_ui *u, const struct epd_ui_cfg *cfg, const u8 *rgba,
 	for (i = 0; i < n; i++) {
 		out[i].once = d.kind == UI_TRANSIENT;
 		out[i].no_clean = !cfg->settle_full;
+		out[i].jump = jump;
 	}
 	return n;
 }

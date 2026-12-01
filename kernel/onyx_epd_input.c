@@ -53,6 +53,7 @@ static bool epd_upd_to_req(const struct onyx_epdc_upd *u, struct epd_request *r)
 	r->flags = u->flag;
 	r->once = false;
 	r->no_clean = false;
+	r->jump = false;
 	return true;
 }
 

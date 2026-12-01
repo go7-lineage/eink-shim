@@ -45,7 +45,7 @@ void epd_policy_apply(struct epd_policy *p, const struct epd_request *in, struct
 	barrier = (last == M_DU && mode != M_DU) ||
 		  (last == M_GC16 && !(p->last_flags & 8) && (mode == M_DU || mode == M_A2)) ||
 		  (mode == M_GC16 && !(in->flags & 8) && (last == M_DU || last == M_A2)) ||
-		  (p->du_a2_clean && mode != M_A2 && last == M_A2);
+		  (p->du_a2_clean && mode != M_A2 && last == M_A2) || in->jump;
 	if (mode == M_AUTO)
 		mode = M_GC16;
 
@@ -69,6 +69,7 @@ void epd_policy_apply(struct epd_policy *p, const struct epd_request *in, struct
 	out->upd.marker = in->marker;
 	out->flags = in->flags;
 	out->barrier = barrier;
+	out->jump = in->jump;
 
 	p->last_mode = in->mode == M_AUTO ? M_GC16 : in->mode;
 	p->last_flags = in->flags;
@@ -142,7 +143,7 @@ static struct epd_decision *queue_at(struct epd_queue *q, int i)
 static bool queue_same_kind(const struct epd_decision *t, const struct epd_decision *d)
 {
 	return t->upd.mode == d->upd.mode && t->upd.full == d->upd.full && t->upd.repeat == d->upd.repeat &&
-	       t->flags == d->flags;
+	       t->flags == d->flags && t->jump == d->jump;
 }
 
 static bool queue_fast(const struct epd_decision *d)
@@ -156,7 +157,7 @@ static bool queue_join(struct epd_decision *t, const struct epd_decision *d)
 	struct queue_rect both = { a.x0 > b.x0 ? a.x0 : b.x0, a.y0 > b.y0 ? a.y0 : b.y0,
 				   a.x1 < b.x1 ? a.x1 : b.x1, a.y1 < b.y1 ? a.y1 : b.y1 };
 
-	if (queue_area(&box) != queue_area(&a) + queue_area(&b) - queue_area(&both))
+	if (!(d->jump && !d->upd.full) && queue_area(&box) != queue_area(&a) + queue_area(&b) - queue_area(&both))
 		return false;
 	queue_set_rect(t, &box);
 	t->upd.marker = d->upd.marker;
@@ -196,7 +197,7 @@ void epd_queue_push(struct epd_queue *q, const struct epd_decision *d)
 
 	if (q->merge && !queue_fast(&in))
 		in.barrier |= queue_drop_covered(q, &in);
-	for (i = q->n - 1; q->merge && !in.barrier && i >= 0; i--) {
+	for (i = q->n - 1; q->merge && (!in.barrier || in.jump) && i >= 0; i--) {
 		t = queue_at(q, i);
 		if (!queue_same_kind(t, &in))
 			break;
