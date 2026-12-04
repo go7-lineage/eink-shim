@@ -71,6 +71,7 @@ pattern black
 [ "$(fval dcs)" = 2 ] || fail "panel re-init on link-up: $(fval dcs) DCS packets"
 log "link cycle: $(fake)"
 
+[ "$(cat $S/ui_mode)" = normal ] || fail "ui_mode default $(cat $S/ui_mode)"
 echo regal > $S/ui_mode && [ "$(cat $S/ui_mode)" = regal ] || fail "ui_mode regal"
 echo bogus > $S/ui_mode 2>/dev/null && fail "ui_mode bogus accepted"
 [ "$(cat $S/ui_mode)" = regal ] || fail "ui_mode changed by a bad write"

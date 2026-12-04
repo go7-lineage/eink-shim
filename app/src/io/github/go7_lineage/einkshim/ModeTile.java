@@ -10,9 +10,10 @@ public class ModeTile extends TileService {
     private static final String TAG = "EinkShimTile";
     private static final String PROP = "persist.vendor.eink_shim.mode";
 
-    // Same names as ui_modes in kernel/core/epd_ui.c, first is default
+    // Same names as ui_modes in kernel/core/epd_ui.c
     private static final String[] MODES = { "speed", "normal", "regal", "regalplus", "night" };
     private static final String[] NAMES = { "Speed", "Normal", "Regal", "Regal+", "Night" };
+    private static final String DEFAULT_MODE = "normal";
 
     @Override
     public void onStartListening() {
@@ -38,7 +39,7 @@ public class ModeTile extends TileService {
     }
 
     private static int current() {
-        String mode = SystemProperties.get(PROP, "");
+        String mode = SystemProperties.get(PROP, DEFAULT_MODE);
         for (int i = 0; i < MODES.length; i++) {
             if (MODES[i].equals(mode)) return i;
         }
