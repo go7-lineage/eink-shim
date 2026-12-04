@@ -20,11 +20,29 @@
             </intent-filter>
             <meta-data
                 android:name="com.android.settings.category"
-                android:value="com.android.settings.category.ia.display" />
+                android:value="com.android.settings.category.ia.homepage" />
+            <meta-data
+                android:name="com.android.settings.group_key"
+                android:value="top_level_personalize_category" />
+            <meta-data
+                android:name="com.android.settings.order"
+                android:value="-15" />
+            <meta-data
+                android:name="com.android.settings.icon"
+                android:resource="@drawable/ic_eink_mode" />
+            <meta-data
+                android:name="com.android.settings.icon_color_scheme"
+                android:value="grey" />
             <meta-data
                 android:name="com.android.settings.summary"
-                android:resource="@string/display_summary" />
+                android:resource="@string/homepage_summary" />
         </activity>
+
+        <activity
+            android:name=".GammaActivity"
+            android:label="@string/gamma_title"
+            android:theme="@style/Theme.SubSettingsBase"
+            android:exported="false" />
 
         <service
             android:name=".ModeTile"

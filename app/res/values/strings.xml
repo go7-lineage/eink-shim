@@ -1,14 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">E-ink</string>
-    <string name="display_summary">Gamma correction</string>
+    <string name="homepage_summary">Gamma correction</string>
     <string name="tile_label">E-Ink</string>
     <string name="gamma_tile_label">Gamma</string>
     <string name="on">On</string>
     <string name="off">Off</string>
-    <string name="gamma_switch">Gamma correction</string>
+    <string name="gamma_title">Gamma correction</string>
+    <string name="gamma_description">Darken greys and set black and white points</string>
+    <string name="gamma_switch">Use gamma correction</string>
     <string name="gamma_summary">Higher gamma darkens greys. Greys below the black point turn black, greys above the white point turn white.</string>
     <string name="black_point">Black point</string>
     <string name="gamma_value">Gamma</string>
     <string name="white_point">White point</string>
+    <string name="preview_prev">Previous example</string>
+    <string name="preview_next">Next example</string>
+    <string name="preview_tetons_title" translatable="false">The Tetons - Snake River</string>
+    <string name="preview_tetons_credit">Ansel Adams, 1942 · Public domain</string>
+    <string name="preview_three_deuces_title" translatable="false">Portrait of Charlie Parker, Tommy Potter, Miles Davis, Duke Jordan, and Max Roach, Three Deuces, New York, N.Y., ca. Aug. 1947</string>
+    <string name="preview_three_deuces_credit">William P. Gottlieb, 1947 · Public domain</string>
+    <string name="preview_union_station_title" translatable="false">Chicago, Illinois. In the waiting room of the Union Station</string>
+    <string name="preview_union_station_credit">Jack Delano, 1943 · Public domain</string>
+    <string name="preview_alice_title" translatable="false">Alice\'s Adventures in Wonderland</string>
+    <string name="preview_alice_credit">Lewis Carroll and John Tenniel, 1866 · Public domain</string>
+    <string name="preview_roundhouse_wipers_title" translatable="false">Women workers employed as wipers in the roundhouse having lunch in their rest room, C. &amp; N.W. R.R., Clinton, Iowa</string>
+    <string name="preview_roundhouse_wipers_credit">Jack Delano, 1943 · Public domain</string>
+    <string name="preview_melencolia_title" translatable="false">Melencolia I</string>
+    <string name="preview_melencolia_credit">Albrecht Dürer, 1514 · Public domain</string>
+    <string name="preview_yosemite_map_title" translatable="false">Map of Yosemite Valley, Yosemite National Park, California, Mariposa County</string>
+    <string name="preview_yosemite_map_credit">U.S. Geological Survey, 1918 · Public domain</string>
 </resources>
