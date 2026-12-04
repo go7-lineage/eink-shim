@@ -51,6 +51,7 @@ struct epd_engine {
 	u8 *mark;		/* Regal AA scratch */
 	bool aa_all;
 	bool gu_aa;
+	bool defer_a2;
 	struct epd_table **halo;
 	struct epd_lut lut[EPD_NLUTS];
 	u32 seq, req_seq;
@@ -607,6 +608,27 @@ static void supersede(struct epd_engine *e, const struct epd_update *u)
 	}
 }
 
+static bool defer_a2(struct epd_engine *e, struct epd_req *r)
+{
+	const struct epd_update *u = &r->upd;
+	u32 x1 = (u32)u->left + u->width, y1 = (u32)u->top + u->height;
+	bool any = false;
+	int i;
+
+	if (!e->defer_a2 || u->mode != EPD_MODE_A2)
+		return false;
+	for (i = 0; i < EPD_NLUTS; i++) {
+		const struct epd_lut *l = &e->lut[i];
+
+		if (!l->active || l->mode != EPD_MODE_A2 || l->x0 >= x1 || l->x1 <= u->left ||
+		    l->y0 >= y1 || l->y1 <= u->top)
+			continue;
+		r->wait[i >> 6] |= 1ull << (i & 63);
+		any = true;
+	}
+	return any;
+}
+
 int epd_engine_submit(struct epd_engine *e, const struct epd_update *u, const u8 *grey8,
 		      size_t stride)
 {
@@ -647,6 +669,10 @@ int epd_engine_submit(struct epd_engine *e, const struct epd_update *u, const u8
 	r->seq = e->req_seq++;
 	if (e->cfg.supersede)
 		supersede(e, u);
+	if (defer_a2(e, r)) {
+		wait_append(e, r);
+		return 0;
+	}
 	return merge(e, r);
 }
 
@@ -927,6 +953,11 @@ void epd_engine_set_aa_all(struct epd_engine *e, bool all)
 void epd_engine_set_gu_aa(struct epd_engine *e, bool on)
 {
 	e->gu_aa = on;
+}
+
+void epd_engine_set_defer_a2(struct epd_engine *e, bool on)
+{
+	e->defer_a2 = on;
 }
 
 int epd_engine_get_cut(const struct epd_engine *e)

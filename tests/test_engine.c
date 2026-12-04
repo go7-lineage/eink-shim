@@ -1312,3 +1312,114 @@ TEST(engine_a2_touch_up_reaches_past_the_update_and_stops_at_the_screen_edge)
 	CHECK_EQ(r.ndone, 4);
 	rig_free(&r);
 }
+
+static void rig_init_plain_defer(struct rig *r, bool supersede)
+{
+	struct epd_engine_cfg c = base_cfg(r);
+
+	c.tables.a2_clean_mode = 2;
+	c.tables.cut = PLAIN_CUT;
+	c.tables.fill_zero = true;
+	c.supersede = supersede;
+	rig_init_wbf(r, &c, fixture_plain_wbf());
+	epd_engine_set_defer_a2(r->e, true);
+}
+
+static int defer_overlap_run(bool on, struct rig *r)
+{
+	int n = plain_frames(6), f, early = 0;
+
+	rig_init_plain(r);
+	epd_engine_set_defer_a2(r->e, on);
+	settle(r, 0);
+	fill(r, 15);
+	CHECK_EQ(submit(r, 0, 0, 24, H, A2, true, 1), 0);
+	CHECK_EQ(submit(r, 16, 0, 24, H, A2, true, 2), 0);
+	for (f = 0; f < n; f++) {
+		CHECK_EQ(epd_engine_tick(r->e, r->frame), 1);
+		CHECK_EQ(drive_at(r, 5, 1), f == n - 1 ? 0 : 2);
+		early += drive_at(r, 30, 1) != 0;
+	}
+	CHECK_EQ(r->ndone, 1);
+	CHECK_EQ(r->done[0], 1);
+	return early;
+}
+
+TEST(engine_defer_a2_holds_an_overlapping_a2_update_whole)
+{
+	struct rig r;
+	int n = plain_frames(6), f;
+
+	CHECK_EQ(defer_overlap_run(true, &r), 0);
+	for (f = 0; f < n; f++) {
+		CHECK_EQ(epd_engine_tick(r.e, r.frame), 1);
+		CHECK_EQ(drive_at(&r, 30, 1), f == n - 1 ? 0 : 2);
+		CHECK_EQ(drive_at(&r, 5, 1), 0);
+	}
+	CHECK(!epd_engine_busy(r.e));
+	CHECK_EQ(r.ndone, 2);
+	CHECK_EQ(r.done[1], 2);
+	rig_free(&r);
+
+	CHECK_EQ(defer_overlap_run(false, &r), n - 1);
+	run(&r);
+	CHECK_EQ(r.ndone, 2);
+	rig_free(&r);
+}
+
+TEST(engine_defer_a2_drops_a_covered_waiter_before_it_runs)
+{
+	struct rig r;
+	int n = plain_frames(6), f;
+
+	rig_init_plain_defer(&r, true);
+	settle(&r, 0);
+	fill(&r, 15);
+	CHECK_EQ(submit(&r, 0, 0, W, H, A2, true, 1), 0);
+	fill(&r, 8);
+	CHECK_EQ(submit(&r, 8, 1, 16, 2, A2, true, 2), 0);
+	CHECK_EQ(r.ndone, 0);
+	fill(&r, 0);
+	CHECK_EQ(submit(&r, 8, 1, 16, 2, A2, true, 3), 0);
+	CHECK_EQ(r.ndone, 1);
+	CHECK_EQ(r.done[0], 2);
+	for (f = 0; f < n; f++)
+		CHECK_EQ(epd_engine_tick(r.e, r.frame), 1);
+	CHECK_EQ(r.ndone, 2);
+	for (f = 0; f < n; f++) {
+		CHECK_EQ(epd_engine_tick(r.e, r.frame), 1);
+		CHECK_EQ(drive_at(&r, 10, 2), f == n - 1 ? 0 : 1);
+		CHECK_EQ(drive_at(&r, 30, 2), 0);
+	}
+	CHECK(!epd_engine_busy(r.e));
+	CHECK_EQ(r.ndone, 3);
+	CHECK_EQ(r.done[2], 3);
+	rig_free(&r);
+}
+
+TEST(engine_defer_a2_only_between_a2_updates)
+{
+	struct rig r;
+
+	rig_init_plain_defer(&r, false);
+	settle(&r, 0);
+	fill(&r, 15);
+	CHECK_EQ(submit(&r, 0, 0, 24, H, GC16, true, 1), 0);
+	CHECK_EQ(submit(&r, 16, 0, 24, H, A2, true, 2), 0);
+	CHECK_EQ(epd_engine_tick(r.e, r.frame), 1);
+	CHECK_EQ(drive_at(&r, 30, 1), 2);
+	run(&r);
+	CHECK_EQ(r.ndone, 2);
+	rig_free(&r);
+
+	rig_init_plain_defer(&r, false);
+	settle(&r, 0);
+	fill(&r, 15);
+	CHECK_EQ(submit(&r, 0, 0, 24, H, A2, true, 1), 0);
+	CHECK_EQ(submit(&r, 16, 0, 24, H, GC16, true, 2), 0);
+	CHECK_EQ(epd_engine_tick(r.e, r.frame), 1);
+	CHECK_EQ(drive_at(&r, 30, 1), 2);
+	run(&r);
+	CHECK_EQ(r.ndone, 2);
+	rig_free(&r);
+}
