@@ -34,6 +34,7 @@ void epd_link_off(struct onyx_epd *p)
 	if (epd_output_ready(p) && p->link_on) {
 		drm_client_modeset_dpms(&p->client, DRM_MODE_DPMS_OFF);
 		WRITE_ONCE(p->link_on, false);
+		WRITE_ONCE(p->link_primed, true);
 	}
 	mutex_unlock(&p->link_lock);
 }
@@ -110,6 +111,7 @@ void epd_queue_frame(struct onyx_epd *p)
 }
 
 #define EPD_FRAME_MAX_NS	(100 * NSEC_PER_MSEC)
+#define EPD_PRIME_GAP_MS	100
 
 static void epd_pace(struct onyx_epd *p)
 {
@@ -164,6 +166,10 @@ int epd_out_thread(void *data)
 			epd_copy_frame(p, c, p->tmpl);
 		} else {
 			wake_up(&p->out_wq);
+			if (!READ_ONCE(p->link_primed) && READ_ONCE(p->link_on)) {
+				epd_link_off(p);
+				msleep(EPD_PRIME_GAP_MS);
+			}
 			epd_pace(p);
 		}
 

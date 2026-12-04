@@ -18,7 +18,9 @@ wait_for() {
 }
 load() {
 	for m in onyx-test-dsi onyx-go7-tcon panel-onyx-go7-eink onyx-epd; do
-		insmod /lib/modules/$m.ko || fail "insmod $m"
+		a=
+		[ $m = onyx-epd ] && a=$*
+		insmod /lib/modules/$m.ko $a || fail "insmod $m"
 	done
 	wait_for 'grep -q "output ready" $S/status 2>/dev/null' 60 || fail "output not ready: $(head -1 $S/status 2>&1)"
 }
@@ -41,16 +43,18 @@ pattern() {
 }
 
 log "start"
-load
+load link_idle_ms=60000
 log "loaded: $(fake)"
+pattern white
+log "white: $(fake)"
+[ "$(fval lost)" = 0 ] || fail "frames drawn in the first link session: $(fval lost)"
+echo 2000 > /sys/module/onyx_epd/parameters/link_idle_ms
 grep -q "^sleep image loaded" $S/status || fail "sleep image: $(grep '^sleep' $S/status)"
 grep -q "^power-off image loaded, shutdown 0" $S/status || fail "power-off image: $(grep '^power-off' $S/status)"
 grep -q "usercode" /sys/bus/i2c/devices/*-003c/chipid || fail "tcon chipid"
 wait_for 'grep -q "temperature 24000 mC from temp_c (qcom_qg: -19), waveform range 20-30 C" $S/status' 5 ||
 	fail "temperature: $(grep temperature $S/status)"
 
-pattern white
-log "white: $(fake)"
 [ "$(fval dcs)" = 2 ] || fail "panel init sent $(fval dcs) DCS packets, want 2"
 [ "$(fval dcs_bad)" = 0 ] || fail "DCS packets without LPM: $(fval dcs_bad)"
 pattern stripes

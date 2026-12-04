@@ -29,7 +29,7 @@ struct fake_dsi {
 	struct mutex lock;
 	struct fake_drm *kms;
 	struct drm_bridge *bridge;
-	atomic_t frames, enables, disables, dcs, dcs_bad, late;
+	atomic_t frames, enables, disables, dcs, dcs_bad, late, lost;
 	bool suspended;
 	u32 hash;
 	atomic_t driven;
@@ -84,6 +84,8 @@ static void fake_update(struct drm_simple_display_pipe *pipe, struct drm_plane_s
 			drive += (w[i] & 0xffff) != 0;
 		if (drive)
 			atomic_inc(&f->driven);
+		if (drive && !atomic_read(&f->disables))
+			atomic_inc(&f->lost);
 		if (READ_ONCE(f->suspended))
 			atomic_inc(&f->late);
 		f->hash = fnv(s->data[0].vaddr, (size_t)fb->pitches[0] * fb->height);
@@ -225,8 +227,8 @@ static ssize_t state_show(struct device *dev, struct device_attribute *attr, cha
 		       atomic_read(&f->enables), atomic_read(&f->disables));
 	n += sysfs_emit_at(buf, n, "dcs %d dcs_bad %d last_dcs 0x%02x ", atomic_read(&f->dcs),
 			   atomic_read(&f->dcs_bad), f->last_dcs);
-	n += sysfs_emit_at(buf, n, "hash %08x driven %d late %d\n", f->hash, atomic_read(&f->driven),
-			   atomic_read(&f->late));
+	n += sysfs_emit_at(buf, n, "hash %08x driven %d late %d lost %d\n", f->hash,
+			   atomic_read(&f->driven), atomic_read(&f->late), atomic_read(&f->lost));
 	return n;
 }
 static DEVICE_ATTR_RO(state);

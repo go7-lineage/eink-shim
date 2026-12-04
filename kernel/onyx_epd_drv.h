@@ -88,6 +88,7 @@ struct onyx_epd {
 	bool client_ok;
 	struct mutex link_lock;
 	bool link_on;
+	bool link_primed;
 	struct drm_client_buffer *buf[EPD_NBUF];
 	void *buf_vaddr[EPD_NBUF];
 	u32 *frame;
