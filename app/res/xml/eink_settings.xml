@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    android:title="@string/app_name">
+
+    <com.android.settingslib.widget.MainSwitchPreference
+        android:key="gamma"
+        android:title="@string/gamma_switch"
+        android:persistent="false" />
+
+    <com.android.settingslib.widget.SliderPreference
+        android:key="black"
+        android:title="@string/black_point"
+        android:dependency="gamma"
+        android:persistent="false" />
+
+    <com.android.settingslib.widget.SliderPreference
+        android:key="curve"
+        android:title="@string/gamma_value"
+        android:dependency="gamma"
+        android:persistent="false" />
+
+    <com.android.settingslib.widget.SliderPreference
+        android:key="white"
+        android:title="@string/white_point"
+        android:dependency="gamma"
+        android:persistent="false" />
+
+    <com.android.settingslib.widget.FooterPreference
+        android:key="footer"
+        android:title="@string/gamma_summary"
+        android:selectable="false"
+        android:persistent="false" />
+</PreferenceScreen>

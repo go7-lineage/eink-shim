@@ -5,4 +5,12 @@ android_app {
     manifest: "AndroidManifest.xml",
     platform_apis: true,
     certificate: "platform",
+    static_libs: [
+        "SettingsLibCollapsingToolbarBaseActivity",
+        "SettingsLibFooterPreference",
+        "SettingsLibMainSwitchPreference",
+        "SettingsLibSettingsTheme",
+        "SettingsLibSliderPreference",
+        "androidx.preference_preference",
+    ],
 }
