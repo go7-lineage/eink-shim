@@ -115,13 +115,13 @@ TEST(ui_mode_names)
 	CHECK_EQ(epd_ui_mode_by_name("speed"), EPD_UI_SPEED);
 	CHECK_EQ(epd_ui_mode_by_name("normal"), EPD_UI_NORMAL);
 	CHECK_EQ(epd_ui_mode_by_name("regal"), EPD_UI_REGAL);
-	CHECK_EQ(epd_ui_mode_by_name("regalplus"), EPD_UI_REGALPLUS);
+	CHECK_EQ(epd_ui_mode_by_name("regalplus"), -EINVAL);
 	CHECK_EQ(epd_ui_mode_by_name("night"), EPD_UI_NIGHT);
 	CHECK_EQ(epd_ui_mode_by_name("fast"), -EINVAL);
 	CHECK_EQ(epd_ui_mode_by_name(""), -EINVAL);
 	CHECK_EQ(epd_ui_mode_by_name("speed "), -EINVAL);
 	CHECK(!strcmp(epd_ui_mode_name(EPD_UI_SPEED), "speed"));
-	CHECK(!strcmp(epd_ui_mode_name(EPD_UI_REGALPLUS), "regalplus"));
+	CHECK(!strcmp(epd_ui_mode_name(EPD_UI_REGAL), "regal"));
 	CHECK(!strcmp(epd_ui_mode_name(EPD_UI_NIGHT), "night"));
 	CHECK(!strcmp(epd_ui_mode_name(EPD_UI_NMODES), "?"));
 	CHECK(!strcmp(epd_ui_mode_name(-1), "?"));
@@ -196,7 +196,7 @@ TEST(ui_modes_pick_waveform_and_flags)
 {
 	static const struct { int mode, wf; u32 flag; } want[] = {
 		{ EPD_UI_SPEED, 4, 0x2000 }, { EPD_UI_NORMAL, 255, 0 },
-		{ EPD_UI_REGAL, 5, 0x1000 }, { EPD_UI_REGALPLUS, 16, 0 }, { EPD_UI_NIGHT, 15, 0x1000 },
+		{ EPD_UI_REGAL, 5, 0x1000 }, { EPD_UI_NIGHT, 15, 0x1000 },
 		{ 99, 4, 0x2000 },
 	};
 	struct ui_rig r;
@@ -217,8 +217,7 @@ TEST(ui_modes_pick_waveform_and_flags)
 TEST(ui_debounced_bursts_are_jumps_with_the_mode_waveform)
 {
 	static const struct { int mode, wf; u32 flag; } want[] = {
-		{ EPD_UI_NORMAL, 255, 0 }, { EPD_UI_REGAL, 5, 0x1000 }, { EPD_UI_REGALPLUS, 16, 0 },
-		{ EPD_UI_NIGHT, 15, 0x1000 },
+		{ EPD_UI_NORMAL, 255, 0 }, { EPD_UI_REGAL, 5, 0x1000 }, { EPD_UI_NIGHT, 15, 0x1000 },
 	};
 	struct ui_rig r;
 	u64 wait = 0;
@@ -627,7 +626,7 @@ TEST(ui_settle_pass_and_frames_ask_for_no_cleaning_update)
 
 TEST(ui_transient_frames_are_plain_black_and_white)
 {
-	static const int modes[] = { EPD_UI_NORMAL, EPD_UI_REGAL, EPD_UI_REGALPLUS, EPD_UI_NIGHT };
+	static const int modes[] = { EPD_UI_NORMAL, EPD_UI_REGAL, EPD_UI_NIGHT };
 	struct ui_rig r;
 	size_t i;
 
@@ -822,7 +821,7 @@ TEST(ui_gc16_cancels_a_pending_big_burst)
 
 TEST(ui_regal_modes_are_debounced)
 {
-	static const int m[] = { EPD_UI_REGAL, EPD_UI_REGALPLUS, EPD_UI_NIGHT, EPD_UI_SPEED };
+	static const int m[] = { EPD_UI_REGAL, EPD_UI_NIGHT, EPD_UI_SPEED };
 	struct ui_rig r;
 	u64 wait = 0;
 	size_t i;
@@ -846,7 +845,7 @@ TEST(ui_regal_modes_are_debounced)
 
 TEST(ui_regal_modes_settle_like_normal)
 {
-	static const int modes[] = { EPD_UI_REGAL, EPD_UI_REGALPLUS, EPD_UI_NIGHT };
+	static const int modes[] = { EPD_UI_REGAL, EPD_UI_NIGHT };
 	struct ui_rig r;
 	u64 wait = 0;
 	size_t i;
@@ -869,7 +868,7 @@ TEST(ui_regal_modes_settle_like_normal)
 TEST(ui_regal_modes_can_settle_with_their_own_waveform)
 {
 	static const struct { int mode, wf; u32 flag; } m[] = {
-		{ EPD_UI_REGAL, 5, 0x1000 }, { EPD_UI_REGALPLUS, 16, 0 }, { EPD_UI_NIGHT, 15, 0x1000 },
+		{ EPD_UI_REGAL, 5, 0x1000 }, { EPD_UI_NIGHT, 15, 0x1000 },
 	};
 	struct ui_rig r;
 	u64 wait = 0;
@@ -1089,7 +1088,7 @@ TEST(ui_big_burst_pass_also_covers_unsettled_transient_rows)
 
 TEST(ui_debounced_modes_have_no_big_burst_pass)
 {
-	static const int modes[] = { EPD_UI_NORMAL, EPD_UI_REGAL, EPD_UI_REGALPLUS, EPD_UI_NIGHT };
+	static const int modes[] = { EPD_UI_NORMAL, EPD_UI_REGAL, EPD_UI_NIGHT };
 	struct ui_rig r;
 	u64 wait = 0;
 	size_t i;

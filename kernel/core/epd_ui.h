@@ -4,7 +4,7 @@
 
 #include "epd_policy.h"
 
-enum epd_ui_mode { EPD_UI_SPEED, EPD_UI_NORMAL, EPD_UI_REGAL, EPD_UI_REGALPLUS, EPD_UI_NIGHT, EPD_UI_NMODES };
+enum epd_ui_mode { EPD_UI_SPEED, EPD_UI_NORMAL, EPD_UI_REGAL, EPD_UI_NIGHT, EPD_UI_NMODES };
 
 #define EPD_UI_MAX_RECTS	4
 

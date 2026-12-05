@@ -38,7 +38,7 @@ MODULE_PARM_DESC(fast_dither, "dither the fast frames of Normal/Regal/Night anim
 
 static bool burst_a2;
 module_param(burst_a2, bool, 0644);
-MODULE_PARM_DESC(burst_a2, "Normal/Regal/Regal+/Night: draw animations with fast A2 frames and a redraw after, as before, instead of jumps with the mode's waveform");
+MODULE_PARM_DESC(burst_a2, "Normal/Regal/Night: draw animations with fast A2 frames and a redraw after, as before, instead of jumps with the mode's waveform");
 
 struct onyx_plane_state {
 	struct drm_shadow_plane_state base;

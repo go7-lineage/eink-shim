@@ -40,7 +40,7 @@ MODULE_PARM_DESC(defer_a2, "A2 update overlapping a running A2 update: queue it 
 
 static bool settle_regal;
 module_param(settle_regal, bool, 0644);
-MODULE_PARM_DESC(settle_regal, "Regal/Regal+/Night: redraw after fast frames with the mode's own waveform, as before, instead of GC16");
+MODULE_PARM_DESC(settle_regal, "Regal/Night: redraw after fast frames with the mode's own waveform, as before, instead of GC16");
 
 static bool fast_read = true;
 module_param(fast_read, bool, 0644);

@@ -31,7 +31,6 @@ static const struct ui_mode ui_modes[EPD_UI_NMODES] = {
 	[EPD_UI_SPEED] = { "speed", 4, 0x2000, false, false },
 	[EPD_UI_NORMAL] = { "normal", 255, 0, true, false },
 	[EPD_UI_REGAL] = { "regal", 5, 0x1000, true, false },
-	[EPD_UI_REGALPLUS] = { "regalplus", 16, 0, true, false },
 	[EPD_UI_NIGHT] = { "night", 15, 0x1000, true, true },
 };
 

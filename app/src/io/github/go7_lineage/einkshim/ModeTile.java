@@ -5,14 +5,16 @@ import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 import android.util.Log;
 
+import java.util.Arrays;
+
 /** QS tile that cycles E-Ink refresh mode */
 public class ModeTile extends TileService {
     private static final String TAG = "EinkShimTile";
     private static final String PROP = "persist.vendor.eink_shim.mode";
 
     // Same names as ui_modes in kernel/core/epd_ui.c
-    private static final String[] MODES = { "speed", "normal", "regal", "regalplus", "night" };
-    private static final String[] NAMES = { "Speed", "Normal", "Regal", "Regal+", "Night" };
+    private static final String[] MODES = { "speed", "normal", "regal", "night" };
+    private static final String[] NAMES = { "Speed", "Normal", "Regal", "Night" };
     private static final String DEFAULT_MODE = "normal";
 
     @Override
@@ -43,6 +45,6 @@ public class ModeTile extends TileService {
         for (int i = 0; i < MODES.length; i++) {
             if (MODES[i].equals(mode)) return i;
         }
-        return 0;
+        return Arrays.asList(MODES).indexOf(DEFAULT_MODE);
     }
 }
