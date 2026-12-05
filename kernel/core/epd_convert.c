@@ -218,22 +218,46 @@ static const u8 bayer8[8][8] = {
 	{ 15, 47, 7, 39, 13, 45, 5, 37 },	{ 63, 31, 55, 23, 61, 29, 53, 21 },
 };
 
-void epd_dither_y1_ordered(u8 *buf, u32 w, u32 h, size_t stride, u32 x0, u32 y0)
+/*
+ * The threshold of a pixel: black at 0x0f and below, white from 0xf0 in every kind. Kind 0 is Bayer in 16
+ * steps, +1 uses all greys in between, +2 takes the pattern from the blue-noise mask.
+ */
+static u8 y1_threshold(u32 kind, u32 x, u32 y)
+{
+	u32 v;
+
+	if (kind & 2) {
+		v = epd_blue64[(y & 63) * 64 + (x & 63)];
+		return (u8)(kind & 1 ? 15 + v * 224 / 255 : (2 * v + 1) * 15 >> 9 << 4 | 15);
+	}
+	v = 2 * bayer8[y & 7][x & 7] + 1;
+	return (u8)(kind & 1 ? 15 + (v * 224 >> 7) : v * 15 >> 7 << 4 | 15);
+}
+
+void epd_dither_y1_mask(u8 *buf, u32 w, u32 h, size_t stride, u32 x0, u32 y0, u32 kind)
 {
 	u32 y, i;
 
 	for (y = 0; y < h; y++, buf += stride) {
-		u8 t[16];
+		u8 t[64];
 
-		for (i = 0; i < 16; i++)
-			t[i] = (u8)((2 * bayer8[(y0 + y) & 7][(x0 + i) & 7] + 1) * 15 >> 7 << 4 | 15);
+		/* Bayer repeats every 8 pixels */
+		for (i = 0; i < (kind & 2 ? 64 : 8); i++)
+			t[i] = y1_threshold(kind, x0 + i, y0 + y);
+		for (; i < 64; i += 8)
+			memcpy(t + i, t, 8);
 #ifdef EPD_NEON
-		epd_threshold16_neon(buf, w, t);
+		epd_threshold64_neon(buf, w, t);
 #else
 		for (u32 x = 0; x < w; x++)
-			buf[x] = buf[x] > t[x & 15] ? 0xff : 0;
+			buf[x] = buf[x] > t[x & 63] ? 0xff : 0;
 #endif
 	}
+}
+
+void epd_dither_y1_ordered(u8 *buf, u32 w, u32 h, size_t stride, u32 x0, u32 y0)
+{
+	epd_dither_y1_mask(buf, w, h, stride, x0, y0, 0);
 }
 
 int epd_dither(u8 *buf, u32 w, u32 h, size_t stride, u32 flags, int *err)
@@ -292,10 +316,10 @@ bool epd_quantize_update(u8 *grey, size_t stride, u32 left, u32 top, u32 w, u32 
 	if ((flags & (EPD_CONV_Y1_ORDERED | 0x2000)) == (EPD_CONV_Y1_ORDERED | 0x2000)) {
 #ifdef EPD_NEON
 		epd_simd_begin();
-		epd_dither_y1_ordered(dst, w, h, stride, left, top);
+		epd_dither_y1_mask(dst, w, h, stride, left, top, EPD_CONV_Y1_KIND(flags));
 		epd_simd_end();
 #else
-		epd_dither_y1_ordered(dst, w, h, stride, left, top);
+		epd_dither_y1_mask(dst, w, h, stride, left, top, EPD_CONV_Y1_KIND(flags));
 #endif
 	} else {
 		epd_dither(dst, w, h, stride, flags, err);

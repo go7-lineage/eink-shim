@@ -13,15 +13,15 @@
 #include <arm_neon.h>
 #endif
 
-void epd_threshold16_neon(u8 *buf, u32 w, const u8 *t16)
+/* thresholds repeat every 64 pixels */
+void epd_threshold64_neon(u8 *buf, u32 w, const u8 *t64)
 {
-	uint8x16_t t = vld1q_u8(t16);
 	u32 x;
 
 	for (x = 0; x + 16 <= w; x += 16)
-		vst1q_u8(buf + x, vcgtq_u8(vld1q_u8(buf + x), t));
+		vst1q_u8(buf + x, vcgtq_u8(vld1q_u8(buf + x), vld1q_u8(t64 + (x & 63))));
 	for (; x < w; x++)
-		buf[x] = buf[x] > t16[x & 15] ? 0xff : 0;
+		buf[x] = buf[x] > t64[x & 63] ? 0xff : 0;
 }
 
 static const u8 pow2[16] = { 1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128 };

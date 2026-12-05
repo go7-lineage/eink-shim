@@ -22,6 +22,10 @@ static bool y1_ordered = true;
 module_param(y1_ordered, bool, 0644);
 MODULE_PARM_DESC(y1_ordered, "Y1 (flag 0x2000) as a dither of the 16 grey levels fixed to the screen; 0 = stock's Atkinson per update");
 
+static unsigned int y1_dither;
+module_param(y1_dither, uint, 0644);
+MODULE_PARM_DESC(y1_dither, "y1_ordered pattern: 0 Bayer in 16 steps, 1 Bayer on all greys, 2 blue noise in 16 steps, 3 blue noise on all greys");
+
 static bool a2_repeat = true;
 module_param(a2_repeat, bool, 0644);
 MODULE_PARM_DESC(a2_repeat, "finish A2 updates with stock's three further passes");
@@ -181,7 +185,7 @@ void epd_submit_grey(struct onyx_epd *p, const struct epd_request *r, const u8 *
 
 void epd_start(struct onyx_epd *p)
 {
-	u32 conv = READ_ONCE(y1_ordered) ? EPD_CONV_Y1_ORDERED : 0;
+	u32 conv = READ_ONCE(y1_ordered) ? EPD_CONV_Y1_ORDERED | (READ_ONCE(y1_dither) & 3) << 29 : 0;
 	struct epd_decision d;
 	int ret;
 

@@ -251,6 +251,70 @@ TEST(convert_ordered_dither_tiles_from_the_origin)
 		CHECK_MEM(part + y * 40 + 11, full + y * 40 + 11, 21);
 }
 
+TEST(convert_blue_mask_uses_every_threshold_equally)
+{
+	int count[256] = { 0 }, i;
+
+	for (i = 0; i < 64 * 64; i++)
+		count[epd_blue64[i]]++;
+	for (i = 0; i < 256; i++)
+		CHECK_EQ(count[i], 16);
+}
+
+/* black pixels of a 128 x 128 field of one grey */
+static u32 dither_black(u8 grey, u32 kind, u32 x0, u32 y0)
+{
+	static u8 buf[128 * 128];
+	u32 i, n = 0;
+
+	memset(buf, grey, sizeof(buf));
+	epd_dither_y1_mask(buf, 128, 128, 128, x0, y0, kind);
+	for (i = 0; i < sizeof(buf); i++)
+		n += !buf[i];
+	return n;
+}
+
+TEST(convert_every_dither_kind_keeps_the_ends_clean_and_darkens_evenly)
+{
+	static const u32 tones[4] = { 14, 60, 14, 200 };
+	u32 kind, g;
+
+	for (kind = 0; kind < 4; kind++) {
+		u32 prev = 128 * 128, distinct = 0;
+
+		for (g = 0; g < 256; g++) {
+			u32 n = dither_black((u8)g, kind, 0, 0);
+
+			CHECK(n <= prev);
+			distinct += n != prev;
+			if (g <= 0x0f)
+				CHECK_EQ(n, 128 * 128);
+			if (g >= 0xf0)
+				CHECK_EQ(n, 0);
+			/* never further from the grey than one of the 16 steps */
+			CHECK((int)n * 255 / (128 * 128) <= 255 - (int)g + 20);
+			CHECK((int)n * 255 / (128 * 128) >= 255 - (int)g - 20);
+			prev = n;
+		}
+		CHECK(distinct >= tones[kind]);
+	}
+}
+
+TEST(convert_every_dither_kind_is_fixed_to_the_screen)
+{
+	static u8 full[160 * 96], part[160 * 96];
+	u32 kind, y;
+
+	for (kind = 0; kind < 4; kind++) {
+		randomize(full, sizeof(full), 60 + kind);
+		memcpy(part, full, sizeof(full));
+		epd_dither_y1_mask(full, 160, 96, 160, 0, 0, kind);
+		epd_dither_y1_mask(part + 7 * 160 + 13, 131, 83, 160, 13, 7, kind);
+		for (y = 7; y < 90; y++)
+			CHECK_MEM(part + y * 160 + 13, full + y * 160 + 13, 131);
+	}
+}
+
 TEST(convert_ordered_dither_coverage_follows_the_grey_level)
 {
 	int g, prev = 0, level_white[16] = { 0 };
@@ -499,17 +563,17 @@ TEST(neon_grey_matches_scalar)
 
 TEST(neon_threshold_matches_scalar)
 {
-	u8 a[100], b[100], t16[16];
+	u8 a[200], b[200], t64[64];
 	u32 i, w;
 
-	for (i = 0; i < 16; i++)
-		t16[i] = (u8)(i * 16 + 3);
-	for (w = 0; w <= 100; w++) {
+	for (i = 0; i < 64; i++)
+		t64[i] = (u8)(i * 4 + 3);
+	for (w = 0; w <= 200; w++) {
 		randomize(a, sizeof(a), 30 + w);
 		memcpy(b, a, sizeof(b));
-		epd_threshold16_neon(a, w, t16);
+		epd_threshold64_neon(a, w, t64);
 		for (i = 0; i < w; i++)
-			b[i] = b[i] > t16[i & 15] ? 0xff : 0;
+			b[i] = b[i] > t64[i & 63] ? 0xff : 0;
 		CHECK_MEM(a, b, sizeof(a));
 	}
 }
