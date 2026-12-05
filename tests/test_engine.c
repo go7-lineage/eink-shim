@@ -56,6 +56,7 @@ static void rig_init_wbf(struct rig *r, const struct epd_engine_cfg *cfg, const 
 	if (!r->e)
 		abort();
 	CHECK_EQ(err, 0);
+	epd_engine_set_neon_merge(r->e, true);
 }
 
 static void rig_init_cfg(struct rig *r, const struct epd_engine_cfg *cfg)
@@ -1529,3 +1530,157 @@ TEST(engine_defer_a2_only_between_a2_updates)
 	CHECK_EQ(r.ndone, 2);
 	rig_free(&r);
 }
+
+#ifdef EPD_NEON
+/* two engines on a panel of several 16-pixel blocks per row, one merging with NEON: every frame must match */
+#define NW	144
+#define NH	9
+
+static const struct epd_timing neon_timing = {
+	.width = NW, .height = NH, .bitspanel = 16,
+	.lsl = 2, .lbl = 2, .lel = 2, .ldl = NW / 8,
+	.fsl = 1, .fbl = 1, .fel = 2,
+};
+
+struct twin {
+	struct epd_engine *e[2];
+	u32 *frame[2];
+	u32 done[2];
+	u8 grey[NW * NH];
+};
+
+static void twin_done(void *ctx, u32 marker)
+{
+	u32 *sum = ctx;
+
+	*sum = *sum * 31 + marker;
+}
+
+static void twin_init(struct twin *t, unsigned int *seed)
+{
+	bool plain = test_rand(seed) % 4 != 0, defer = test_rand(seed) & 1, aa_all = test_rand(seed) & 1;
+	bool halo = test_rand(seed) & 1;
+	struct epd_engine_cfg c = {
+		.timing = &neon_timing, .temp_c = 10, .marker_done = twin_done,
+		.regal_aa = test_rand(seed) % 4 != 0, .supersede = test_rand(seed) & 1,
+	};
+	const struct wbf_blob *b = plain ? fixture_plain_wbf() : fixture_wbf();
+	size_t n = epd_frame_words(&neon_timing);
+	int i, err = 0;
+
+	memset(t, 0, sizeof(*t));
+	if (plain) {
+		c.tables.a2_clean_mode = 2;
+		c.tables.cut = (u8)(test_rand(seed) % 4);
+		c.tables.fill_zero = true;
+	}
+	for (i = 0; i < 2; i++) {
+		c.ctx = &t->done[i];
+		t->frame[i] = malloc(n * sizeof(u32));
+		epd_frame_template(&neon_timing, t->frame[i]);
+		t->e[i] = epd_engine_create(&c, b->data, b->size, &err);
+		if (!t->e[i])
+			abort();
+		epd_engine_set_defer_a2(t->e[i], defer);
+		epd_engine_set_aa_all(t->e[i], aa_all);
+		epd_engine_set_gu_aa(t->e[i], halo);
+		epd_engine_set_neon_merge(t->e[i], i == 1);
+	}
+}
+
+static void twin_free(struct twin *t)
+{
+	int i;
+
+	for (i = 0; i < 2; i++) {
+		epd_engine_destroy(t->e[i]);
+		free(t->frame[i]);
+	}
+}
+
+static void twin_draw(struct twin *t, unsigned int *seed)
+{
+	u32 style = test_rand(seed) % 5, i, run = 0;
+	u8 level = 0;
+
+	for (i = 0; i < NW * NH; i++) {
+		if (!run) {
+			run = style == 2 ? 1 + test_rand(seed) % 40 : 1;
+			level = (u8)(style == 1 ? (test_rand(seed) & 1) * 15 : test_rand(seed) % 16);
+		}
+		run--;
+		if (style == 3 && test_rand(seed) % 8)
+			continue;
+		if (style == 4)
+			level = (u8)(test_rand(seed) % 5 ? 15 : test_rand(seed) % 16);
+		t->grey[i] = (u8)((u32)level << 4 | (test_rand(seed) & 15));
+	}
+}
+
+static bool twin_same(struct twin *t)
+{
+	size_t n = epd_frame_words(&neon_timing) * sizeof(u32);
+	u32 x, y;
+
+	if (memcmp(t->frame[0], t->frame[1], n) != 0 || t->done[0] != t->done[1] ||
+	    epd_engine_busy(t->e[0]) != epd_engine_busy(t->e[1]))
+		return false;
+	for (y = 0; y < NH; y++)
+		for (x = 0; x < NW; x++)
+			if (epd_engine_level(t->e[0], x, y) != epd_engine_level(t->e[1], x, y))
+				return false;
+	return true;
+}
+
+TEST(engine_neon_merge_drives_the_same_frames)
+{
+	static const int modes[] = { GC16, GC16, DU, A2, A2, A2, REGAL, REGAL, NIGHT };
+	unsigned int seed = 2026;
+	int run_, step, i, k;
+
+	for (run_ = 0; run_ < 400; run_++) {
+		struct twin t;
+		bool ok = true;
+
+		twin_init(&t, &seed);
+		for (step = 0; ok && step < 60; step++) {
+			if (test_rand(&seed) % 3) {
+				u16 w = (u16)(1 + test_rand(&seed) % NW), h = (u16)(1 + test_rand(&seed) % NH);
+				struct epd_update u = {
+					.left = (u16)(test_rand(&seed) % (NW - w + 1u)),
+					.top = (u16)(test_rand(&seed) % (NH - h + 1u)),
+					.width = w, .height = h,
+					.mode = modes[test_rand(&seed) % ARRAY_LEN(modes)],
+					.full = test_rand(&seed) & 1, .marker = (u32)(run_ * 100 + step),
+				};
+
+				if (test_rand(&seed) % 3 == 0) {
+					u.left = 0;
+					u.width = NW;
+				}
+				u.repeat = u.mode == A2 && test_rand(&seed) % 4;
+				u.full |= u.repeat;
+				twin_draw(&t, &seed);
+				CHECK_EQ(epd_engine_submit(t.e[1], &u, t.grey, NW),
+					 epd_engine_submit(t.e[0], &u, t.grey, NW));
+			}
+			for (k = (int)(test_rand(&seed) % 4); ok && k > 0; k--) {
+				int busy = epd_engine_tick(t.e[0], t.frame[0]);
+
+				CHECK_EQ(epd_engine_tick(t.e[1], t.frame[1]), busy);
+				ok = twin_same(&t);
+			}
+		}
+		for (i = 0; ok && i < 2000 && epd_engine_busy(t.e[0]); i++) {
+			epd_engine_tick(t.e[0], t.frame[0]);
+			epd_engine_tick(t.e[1], t.frame[1]);
+			ok = twin_same(&t);
+		}
+		if (!ok)
+			test_fail(__FILE__, __LINE__, "run %d: the engines differ by step %d", run_, step);
+		twin_free(&t);
+		if (!ok)
+			break;
+	}
+}
+#endif

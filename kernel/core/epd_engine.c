@@ -14,6 +14,7 @@ struct epd_table {
 	bool retired;
 	bool staged;
 	u8 drive[256];
+	u8 dbits[32];		/* drive[], a bit each */
 	u8 target[16];
 };
 
@@ -54,6 +55,7 @@ struct epd_engine {
 	bool defer_a2;
 	bool swap;
 	bool dirty_rows;
+	bool neon_merge;
 	u8 *row_now;		/* rows with data in last_buf */
 	u8 *row_act;
 	const u32 *last_buf;
@@ -74,6 +76,25 @@ static bool lut_bit(const u64 *m, int i)
 {
 	return m[i >> 6] >> (i & 63) & 1;
 }
+
+static inline bool neon_merge(const struct epd_engine *e)
+{
+#ifdef EPD_NEON
+	return e->neon_merge;
+#else
+	(void)e;
+	return false;
+#endif
+}
+
+/* long loops of NEON rows: let the scheduler in now and then */
+#define simd_row_done(y)			\
+	do {					\
+		if (((y) & 63) == 63) {		\
+			epd_simd_end();		\
+			epd_simd_begin();	\
+		}				\
+	} while (0)
 
 #define CACHE_VARIANTS	8
 
@@ -124,9 +145,11 @@ static void table_index(struct epd_table *ct)
 	bool ok[16] = { false }, any = false;
 	int f, i, nw, old, lv, d;
 
-	for (i = 0; i < 256; i++)
+	for (i = 0; i < 256; i++) {
 		for (f = 0; f < ct->n && !ct->drive[i]; f++)
 			ct->drive[i] = ct->t[f * 256 + i] != 0;
+		ct->dbits[i >> 3] |= (u8)(ct->drive[i] << (i & 7));
+	}
 	for (nw = 0; nw < 16; nw++)
 		for (old = 0; old < 16; old++)
 			if (old != nw && ct->drive[nw << 4 | old]) {
@@ -381,6 +404,19 @@ static void claim_add(struct claim *c, u32 x, u32 y)
 	c->x1 = (u16)(x + 1 > c->x1 ? x + 1 : c->x1);
 }
 
+#ifdef EPD_NEON
+static void claim_span(struct claim *c, u32 n, u32 x0, u32 x1, u32 y)
+{
+	if (!n)
+		return;
+	c->n += (int)n;
+	c->y0 = (u16)(y < c->y0 ? y : c->y0);
+	c->y1 = (u16)(y + 1 > c->y1 ? y + 1 : c->y1);
+	c->x0 = (u16)(x0 < c->x0 ? x0 : c->x0);
+	c->x1 = (u16)(x1 > c->x1 ? x1 : c->x1);
+}
+#endif
+
 static struct epd_lut *activate(struct epd_engine *e, const struct claim *c, struct epd_table *table,
 				u32 left, u32 top, u32 marker)
 {
@@ -410,8 +446,8 @@ static void activate_update(struct epd_engine *e, const struct claim *c, struct 
 	l->repeat = repeat && table->staged;
 }
 
-#define MASK_TODO	1
-#define MASK_EDGE	2
+#define MASK_TODO	EPD_MASK_TODO
+#define MASK_EDGE	EPD_MASK_EDGE
 #define AA_DARK		0
 #define AA_WHITE	15
 #define AA_OTHER	16
@@ -476,105 +512,166 @@ static void halo_claim(struct epd_engine *e, const struct epd_req *r, const stru
 		}
 }
 
-static int merge(struct epd_engine *e, struct epd_req *r)
+struct merge_run {
+	struct epd_table *table, *aat, *fallback;
+	struct claim c, ca, busy;
+	bool aa, older;
+};
+
+static void merge_span(struct epd_engine *e, struct epd_req *r, struct merge_run *m, u32 y, u32 x, u32 xe)
 {
 	const struct epd_update *u = &r->upd;
-	struct epd_table *table, *aat = NULL, *fallback = NULL, *halo;
-	struct claim c = { .y0 = 0xffff, .x0 = 0xffff }, ca = { .lut = -1, .y0 = 0xffff, .x0 = 0xffff };
-	struct claim busy = { .lut = -1, .y0 = 0xffff, .x0 = 0xffff };
-	struct claim h = { .lut = -1, .y0 = 0xffff, .x0 = 0xffff };
-	bool aa = e->cfg.regal_aa && epd_mode_has_aa(u->mode), older = older_overlaps(e, r);
-	int ret;
-	u32 x, y;
+	size_t row = (size_t)(u->top + y) * e->w + u->left;
+	size_t rrow = (size_t)y * u->width;
 
-	ret = get_table(e, u->mode, u->full, false, &table);
-	if (!ret && aa)
-		ret = get_table(e, u->mode, u->full, true, &aat);
+	for (; x < xe; x++) {
+		size_t p = row + x;
+		bool edge = m->aa && (r->mask[rrow + x] & MASK_EDGE);
+		struct epd_table *tab = edge ? m->aat : m->table;
+		struct claim *cl = edge ? &m->ca : &m->c;
+		u8 o, tgt, cur, idx;
+
+		if (!r->mask[rrow + x])
+			continue;
+		o = e->owner[p];
+		if (o != EPD_IDLE) {
+			r->wait[o >> 6] |= 1ull << (o & 63);
+			claim_add(&m->busy, x, y);
+			continue;
+		}
+		if (m->older && older_wants(e, r, u->left + x, u->top + y)) {
+			r->wait_any = true;
+			claim_add(&m->busy, x, y);
+			continue;
+		}
+		tgt = r->target[rrow + x];
+		cur = e->state[p] >> 4;
+		idx = (u8)(tgt << 4 | cur);
+		if (m->fallback && m->fallback->drive[idx] &&
+		    (!tab->drive[idx] || (tab->staged && !stage_level(e->state[p])))) {
+			tab = m->fallback;
+			cl = &m->ca;
+		}
+		if (!tab->drive[idx] || (!u->full && !edge && cur == tgt)) {
+			e->state[p] = state_idle(cur);
+			r->mask[rrow + x] = 0;
+			continue;
+		}
+		if (cl == &m->ca && m->ca.lut < 0)
+			m->ca.lut = free_lut(e, m->c.lut);
+		if (cl->lut < 0) {
+			r->wait_any = true;
+			claim_add(&m->busy, x, y);
+			continue;
+		}
+		e->state[p] = idx;
+		e->owner[p] = (u8)cl->lut;
+		r->mask[rrow + x] = 0;
+		claim_add(cl, x, y);
+	}
+}
+
+#ifdef EPD_NEON
+static void merge_row_neon(struct epd_engine *e, struct epd_req *r, struct merge_run *m, u32 y)
+{
+	const struct epd_update *u = &r->upd;
+	size_t row = (size_t)(u->top + y) * e->w + u->left;
+	size_t rrow = (size_t)y * u->width;
+	struct epd_merge_row k = {
+		.state = e->state + row, .owner = e->owner + row,
+		.mask = r->mask + rrow, .target = r->target + rrow,
+		.drive = m->table->dbits,
+		.drive_alt = m->aa ? m->aat->dbits : m->fallback ? m->fallback->dbits : NULL,
+		.full = u->full, .staged = m->table->staged, .aa = m->aa,
+	};
+	u32 x = r->x0, stop;
+
+	while (x < r->x1) {
+		k.lut = m->c.lut;
+		k.lut_alt = m->ca.lut;
+		k.n = 0;
+		k.n_alt = 0;
+		k.x0 = ~0u;
+		k.ax0 = ~0u;
+		k.x1 = 0;
+		k.ax1 = 0;
+		stop = epd_merge_row_neon(&k, x, r->x1);
+		claim_span(&m->c, k.n, k.x0, k.x1, y);
+		claim_span(&m->ca, k.n_alt, k.ax0, k.ax1, y);
+		x = stop + 16 < r->x1 ? stop + 16 : r->x1;
+		merge_span(e, r, m, y, stop, x);
+	}
+}
+#endif
+
+static int merge(struct epd_engine *e, struct epd_req *r)
+{
+	EPD_SIMD_STATE;
+	const struct epd_update *u = &r->upd;
+	struct epd_table *halo;
+	struct merge_run m = {
+		.c = { .y0 = 0xffff, .x0 = 0xffff }, .ca = { .lut = -1, .y0 = 0xffff, .x0 = 0xffff },
+		.busy = { .lut = -1, .y0 = 0xffff, .x0 = 0xffff },
+		.aa = e->cfg.regal_aa && epd_mode_has_aa(u->mode), .older = older_overlaps(e, r),
+	};
+	struct claim h = { .lut = -1, .y0 = 0xffff, .x0 = 0xffff };
+	bool neon;
+	int ret;
+	u32 y;
+
+	ret = get_table(e, u->mode, u->full, false, &m.table);
+	if (!ret && m.aa)
+		ret = get_table(e, u->mode, u->full, true, &m.aat);
 	if (ret) {
 		req_free(r);
 		return ret;
 	}
-	if (u->mode == EPD_MODE_A2 && get_table(e, EPD_MODE_DU, true, false, &fallback))
-		fallback = NULL;
-	halo = get_halo(e, u, table);
-	c.lut = free_lut(e, -1);
+	if (u->mode == EPD_MODE_A2 && get_table(e, EPD_MODE_DU, true, false, &m.fallback))
+		m.fallback = NULL;
+	halo = get_halo(e, u, m.table);
+	m.c.lut = free_lut(e, -1);
 	r->wait[0] = 0;
 	r->wait[1] = 0;
 	r->wait_any = false;
 
+	neon = neon_merge(e) && !m.older && !(m.aa && m.fallback);
+	if (neon)
+		epd_simd_begin();
 	for (y = r->y0; y < r->y1; y++) {
-		size_t row = (size_t)(u->top + y) * e->w + u->left;
-		size_t rrow = (size_t)y * u->width;
-
-		for (x = r->x0; x < r->x1; x++) {
-			size_t p = row + x;
-			bool edge = aa && (r->mask[rrow + x] & MASK_EDGE);
-			struct epd_table *tab = edge ? aat : table;
-			struct claim *cl = edge ? &ca : &c;
-			u8 o, tgt, cur, idx;
-
-			if (!r->mask[rrow + x])
-				continue;
-			o = e->owner[p];
-			if (o != EPD_IDLE) {
-				r->wait[o >> 6] |= 1ull << (o & 63);
-				claim_add(&busy, x, y);
-				continue;
-			}
-			if (older && older_wants(e, r, u->left + x, u->top + y)) {
-				r->wait_any = true;
-				claim_add(&busy, x, y);
-				continue;
-			}
-			tgt = r->target[rrow + x];
-			cur = e->state[p] >> 4;
-			idx = (u8)(tgt << 4 | cur);
-			if (fallback && fallback->drive[idx] &&
-			    (!tab->drive[idx] || (tab->staged && !stage_level(e->state[p])))) {
-				tab = fallback;
-				cl = &ca;
-			}
-			if (!tab->drive[idx] || (!u->full && !edge && cur == tgt)) {
-				e->state[p] = state_idle(cur);
-				r->mask[rrow + x] = 0;
-				continue;
-			}
-			if (cl == &ca && ca.lut < 0)
-				ca.lut = free_lut(e, c.lut);
-			if (cl->lut < 0) {
-				r->wait_any = true;
-				claim_add(&busy, x, y);
-				continue;
-			}
-			e->state[p] = idx;
-			e->owner[p] = (u8)cl->lut;
-			r->mask[rrow + x] = 0;
-			claim_add(cl, x, y);
+#ifdef EPD_NEON
+		if (neon) {
+			merge_row_neon(e, r, &m, y);
+			simd_row_done(y);
+			continue;
 		}
+#endif
+		merge_span(e, r, &m, y, r->x0, r->x1);
 	}
+	if (neon)
+		epd_simd_end();
 
-	if (halo && c.n && ca.lut < 0) {
-		h.lut = free_lut(e, c.lut);
+	if (halo && m.c.n && m.ca.lut < 0) {
+		h.lut = free_lut(e, m.c.lut);
 		if (h.lut >= 0)
-			halo_claim(e, r, &c, &h);
+			halo_claim(e, r, &m.c, &h);
 	}
-	if (c.n)
-		activate_update(e, &c, table, u, u->mode, u->repeat);
-	if (ca.n)
-		activate_update(e, &ca, aa ? aat : fallback, u, aa ? u->mode : EPD_MODE_DU, false);
+	if (m.c.n)
+		activate_update(e, &m.c, m.table, u, u->mode, u->repeat);
+	if (m.ca.n)
+		activate_update(e, &m.ca, m.aa ? m.aat : m.fallback, u, m.aa ? u->mode : EPD_MODE_DU, false);
 	if (h.n)
 		activate(e, &h, halo, 0, 0, u->marker)->mode = u->mode;
-	if (busy.n) {
-		r->y0 = busy.y0;
-		r->y1 = busy.y1;
-		r->x0 = busy.x0;
-		r->x1 = busy.x1;
+	if (m.busy.n) {
+		r->y0 = m.busy.y0;
+		r->y1 = m.busy.y1;
+		r->x0 = m.busy.x0;
+		r->x1 = m.busy.x1;
 		wait_append(e, r);
 	} else {
 		u32 marker = u->marker;
 
 		req_free(r);
-		if (!c.n && !ca.n)
+		if (!m.c.n && !m.ca.n)
 			marker_complete(e, marker);
 	}
 	return 0;
@@ -637,6 +734,7 @@ static bool defer_a2(struct epd_engine *e, struct epd_req *r)
 int epd_engine_submit(struct epd_engine *e, const struct epd_update *u, const u8 *grey8,
 		      size_t stride)
 {
+	EPD_SIMD_STATE;
 	struct epd_table *table;
 	struct epd_req *r;
 	size_t n;
@@ -659,12 +757,24 @@ int epd_engine_submit(struct epd_engine *e, const struct epd_update *u, const u8
 		req_free(r);
 		return -ENOMEM;
 	}
+	if (neon_merge(e))
+		epd_simd_begin();
 	for (y = 0; y < u->height; y++) {
 		const u8 *src = grey8 + (size_t)(u->top + y) * stride + u->left;
+		u8 *dst = r->target + (size_t)y * u->width;
 
+#ifdef EPD_NEON
+		if (neon_merge(e)) {
+			epd_target_row_neon(src, dst, u->width, table->target);
+			simd_row_done(y);
+			continue;
+		}
+#endif
 		for (x = 0; x < u->width; x++)
-			r->target[(size_t)y * u->width + x] = table->target[src[x] >> 4];
+			dst[x] = table->target[src[x] >> 4];
 	}
+	if (neon_merge(e))
+		epd_simd_end();
 	if (e->cfg.regal_aa && epd_mode_has_aa(u->mode))
 		regal_aa_mark(e, r);
 	else
@@ -688,14 +798,25 @@ bool epd_engine_busy(const struct epd_engine *e)
 
 static void release_owner(struct epd_engine *e, const struct epd_lut *l, u8 id)
 {
+	EPD_SIMD_STATE;
 	u32 y, x, n = l->x1 - l->x0;
+	bool staged = l->table->staged;
 
+	if (neon_merge(e))
+		epd_simd_begin();
 	for (y = l->y0; y < l->y1; y++) {
 		u8 *o = e->owner + (size_t)y * e->w + l->x0;
 		u8 *s = e->state + (size_t)y * e->w + l->x0;
 
-		if (!l->table->staged) {
-			for (x = 0; x < n; x++) {
+		x = 0;
+#ifdef EPD_NEON
+		if (neon_merge(e)) {
+			x = epd_release_row_neon(s, o, n, id, staged);
+			simd_row_done(y);
+		}
+#endif
+		if (!staged) {
+			for (; x < n; x++) {
 				bool mine = o[x] == id;
 
 				s[x] = mine ? (u8)((s[x] & 0xf0) | s[x] >> 4) : s[x];
@@ -703,7 +824,7 @@ static void release_owner(struct epd_engine *e, const struct epd_lut *l, u8 id)
 			}
 			continue;
 		}
-		for (x = 0; x < n; x++) {
+		for (; x < n; x++) {
 			u8 tgt = s[x] >> 4, level;
 
 			if (o[x] != id)
@@ -713,6 +834,8 @@ static void release_owner(struct epd_engine *e, const struct epd_lut *l, u8 id)
 			o[x] = EPD_IDLE;
 		}
 	}
+	if (neon_merge(e))
+		epd_simd_end();
 }
 
 static void touch_up(struct epd_engine *e, const struct epd_table *table, struct claim *c, u32 x, u32 y,
@@ -735,35 +858,81 @@ static void touch_up(struct epd_engine *e, const struct epd_table *table, struct
 		}
 }
 
+static void repeat_span(struct epd_engine *e, const struct epd_table *table, struct claim *c, u32 y, u32 x, u32 xe)
+{
+	size_t row = (size_t)y * e->w;
+
+	for (; x < xe; x++) {
+		u8 s = e->state[row + x], idx = (u8)(s << 4 | s >> 4);
+
+		if (e->owner[row + x] != EPD_IDLE || s >> 4 == (s & 15))
+			continue;
+		if (c->lut < 0 || !table->drive[idx]) {
+			e->state[row + x] = state_idle(s >> 4);
+			continue;
+		}
+		e->state[row + x] = idx;
+		e->owner[row + x] = (u8)c->lut;
+		claim_add(c, x, y);
+		if (s == 0xef || s == 0x10)
+			touch_up(e, table, c, x, y, s == 0xef);
+	}
+}
+
+#ifdef EPD_NEON
+static void repeat_row_neon(struct epd_engine *e, const struct epd_table *table, struct claim *c, u32 y, u32 x,
+			    u32 xe)
+{
+	size_t row = (size_t)y * e->w;
+	struct epd_repeat_row k = {
+		.state = e->state + row, .owner = e->owner + row,
+		.drive = c->lut < 0 ? e->zero : table->dbits, .lut = c->lut,
+	};
+	u32 stop, i;
+
+	while (x < xe) {
+		k.n = 0;
+		k.x0 = ~0u;
+		k.x1 = 0;
+		stop = epd_repeat_row_neon(&k, x, xe);
+		claim_span(c, k.n, k.x0, k.x1, y);
+		x = stop + 16 < xe ? stop + 16 : xe;
+		if (!k.touch) {
+			repeat_span(e, table, c, y, stop, x);
+			continue;
+		}
+		for (i = 0; i < 16; i++)
+			if (k.touch >> (4 * i) & 1)
+				touch_up(e, table, c, stop + i, y, e->state[row + stop + i] == 0xfe);
+	}
+}
+#endif
+
 static void repeat(struct epd_engine *e, const struct epd_lut *l)
 {
+	EPD_SIMD_STATE;
 	struct claim c = { .lut = free_lut(e, -1), .y0 = 0xffff, .x0 = 0xffff };
 	struct epd_table *table = NULL;
 	struct epd_lut *next;
-	u32 x, y;
+	u32 y;
 
 	if (c.lut >= 0 && get_table(e, l->mode, l->full, false, &table))
 		c.lut = -1;
+	if (neon_merge(e))
+		epd_simd_begin();
 	for (y = l->y0; y < l->y1; y++) {
-		size_t row = (size_t)y * e->w;
-
-		for (x = l->x0; x < l->x1; x++) {
-			u8 s = e->state[row + x], idx = (u8)(s << 4 | s >> 4);
-
-			if (e->owner[row + x] != EPD_IDLE || s >> 4 == (s & 15))
-				continue;
-			if (c.lut < 0 || !table->drive[idx]) {
-				e->state[row + x] = state_idle(s >> 4);
-				continue;
-			}
-			e->state[row + x] = idx;
-			e->owner[row + x] = (u8)c.lut;
-			claim_add(&c, x, y);
-			if (s == 0xef || s == 0x10)
-				touch_up(e, table, &c, x, y, s == 0xef);
+#ifdef EPD_NEON
+		if (neon_merge(e)) {
+			repeat_row_neon(e, table, &c, y, l->x0, l->x1);
+			simd_row_done(y);
+			continue;
 		}
+#endif
+		repeat_span(e, table, &c, y, l->x0, l->x1);
 	}
-	if (!c.n)
+	if (neon_merge(e))
+		epd_simd_end();
+	if (!c.n || !table)
 		return;
 	next = activate(e, &c, table, 0, 0, l->marker);
 	next->mode = l->mode;
@@ -839,10 +1008,7 @@ int epd_engine_tick(struct epd_engine *e, u32 *buf)
 		clear_words(row, 0, x0 / 8);
 		epd_row(e->state + p + x0, e->owner + p + x0, cur, row + x0 / 8, x1 - x0, e->swap);
 		clear_words(row, x1 / 8, e->w / 8u);
-		if ((y & 63) == 63) {
-			epd_simd_end();
-			epd_simd_begin();
-		}
+		simd_row_done(y);
 	}
 	epd_simd_end();
 
@@ -980,6 +1146,11 @@ void epd_engine_set_swap(struct epd_engine *e, bool on)
 void epd_engine_set_dirty_rows(struct epd_engine *e, bool on)
 {
 	e->dirty_rows = on;
+}
+
+void epd_engine_set_neon_merge(struct epd_engine *e, bool on)
+{
+	e->neon_merge = on;
 }
 
 const u8 *epd_engine_rows(const struct epd_engine *e)

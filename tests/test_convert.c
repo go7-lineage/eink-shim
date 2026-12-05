@@ -6,6 +6,8 @@
 #include "epd_engine.h"
 #include "epd_gamma.h"
 #include "epd_neon.h"
+#include "epd_row.h"
+#include "epd_tables.h"
 #include "test.h"
 
 static void randomize(u8 *buf, size_t n, unsigned int seed)
@@ -526,6 +528,277 @@ TEST(neon_regal_aa_matches_scalar)
 			epd_regal_aa_mark_neon(lv, 70, w, h, b, 4);
 			CHECK_MEM(b, a, sizeof(a));
 		}
+}
+
+#define KN	96
+
+static bool bit_of(const u8 *bits, u8 idx)
+{
+	return bits[idx >> 3] >> (idx & 7) & 1;
+}
+
+static void rand_bytes(u8 *p, size_t n, unsigned int *seed)
+{
+	size_t i;
+
+	for (i = 0; i < n; i++)
+		p[i] = (u8)test_rand(seed);
+}
+
+/* owners: mostly idle, runs of a LUT, now and then anything */
+static void rand_owners(u8 *o, unsigned int *seed, u8 id)
+{
+	u32 i, run = 0, kind = test_rand(seed) % 4;
+	u8 v = EPD_IDLE;
+
+	for (i = 0; i < KN; i++) {
+		if (!run) {
+			run = 1 + test_rand(seed) % 30;
+			v = test_rand(seed) % (kind + 1) ? EPD_IDLE : test_rand(seed) & 1 ? id : (u8)(test_rand(seed) % 128);
+		}
+		run--;
+		o[i] = v;
+	}
+}
+
+/* the 16 pixels at x as the engine merges them one by one; false if it has to do them itself */
+static bool merge_model(struct epd_merge_row *m, u32 x)
+{
+	bool fb = !m->aa && m->drive_alt;
+	u8 kind[16];
+	u32 i;
+
+	for (i = 0; i < 16; i++) {
+		u8 s = m->state[x + i], cur = s >> 4, idx = (u8)(m->target[x + i] << 4 | cur);
+		bool edge = m->aa && m->drive_alt && (m->mask[x + i] & EPD_MASK_EDGE);
+		bool d = bit_of(edge ? m->drive_alt : m->drive, idx), alt = edge;
+
+		kind[i] = 0;
+		if (!m->mask[x + i])
+			continue;
+		if (m->owner[x + i] != EPD_IDLE)
+			return false;
+		if (fb && bit_of(m->drive_alt, idx) &&
+		    (!d || (m->staged && !(cur == 0 || cur == 15 || cur != (s & 15))))) {
+			alt = true;
+			d = true;
+		}
+		if (!d || (!m->full && !edge && cur == (m->target[x + i] & 15))) {
+			kind[i] = 1;
+			continue;
+		}
+		if ((alt ? m->lut_alt : m->lut) < 0)
+			return false;
+		kind[i] = alt ? 3 : 2;
+	}
+	for (i = 0; i < 16; i++) {
+		u8 cur = m->state[x + i] >> 4;
+
+		if (!kind[i])
+			continue;
+		m->mask[x + i] = 0;
+		if (kind[i] == 1) {
+			m->state[x + i] = (u8)(cur << 4 | cur);
+			continue;
+		}
+		m->state[x + i] = (u8)(m->target[x + i] << 4 | cur);
+		m->owner[x + i] = (u8)(kind[i] == 3 ? m->lut_alt : m->lut);
+		if (kind[i] == 3) {
+			m->n_alt++;
+			m->ax0 = x + i < m->ax0 ? x + i : m->ax0;
+			m->ax1 = x + i + 1;
+		} else {
+			m->n++;
+			m->x0 = x + i < m->x0 ? x + i : m->x0;
+			m->x1 = x + i + 1;
+		}
+	}
+	return true;
+}
+
+TEST(neon_merge_row_matches_the_engine_rules)
+{
+	static u8 st[2][KN], ow[2][KN], mk[2][KN], tg[KN], bits[2][32];
+	unsigned int seed = 5;
+	u32 i, k, n, x, stop;
+
+	for (k = 0; k < 4000; k++) {
+		struct epd_merge_row a = {
+			.state = st[0], .owner = ow[0], .mask = mk[0], .target = tg, .drive = bits[0],
+			.full = test_rand(&seed) & 1, .staged = test_rand(&seed) & 1,
+			.lut = test_rand(&seed) % 8 ? 3 : -1, .lut_alt = test_rand(&seed) % 4 ? 5 : -1,
+			.x0 = ~0u, .ax0 = ~0u,
+		}, b;
+		u32 mode = test_rand(&seed) % 3, dense = test_rand(&seed) % 3;
+
+		a.drive_alt = mode ? bits[1] : NULL;
+		a.aa = mode == 2;
+		rand_bytes(st[0], KN, &seed);
+		rand_bytes(bits[0], 64, &seed);
+		rand_owners(ow[0], &seed, 9);
+		for (i = 0; i < KN; i++) {
+			tg[i] = (u8)(test_rand(&seed) % 16);
+			if (k & 1)
+				st[0][i] = (u8)((test_rand(&seed) % 3 ? tg[i] : st[0][i] >> 4) << 4 | (st[0][i] & 15));
+			mk[0][i] = dense && test_rand(&seed) % (dense * 6) ? (u8)(1 | (test_rand(&seed) & 2)) :
+				   (u8)(test_rand(&seed) % 5 ? 0 : test_rand(&seed));
+		}
+		memcpy(st[1], st[0], KN);
+		memcpy(ow[1], ow[0], KN);
+		memcpy(mk[1], mk[0], KN);
+		b = a;
+		b.state = st[1];
+		b.owner = ow[1];
+		b.mask = mk[1];
+		n = 1 + test_rand(&seed) % KN;
+		x = test_rand(&seed) % 4 ? 0 : test_rand(&seed) % n;
+		for (stop = x; stop + 16 <= n && merge_model(&a, stop); stop += 16)
+			;
+		CHECK_EQ(epd_merge_row_neon(&b, x, n), stop);
+		CHECK_MEM(st[1], st[0], KN);
+		CHECK_MEM(ow[1], ow[0], KN);
+		CHECK_MEM(mk[1], mk[0], KN);
+		CHECK_EQ(b.n, a.n);
+		CHECK_EQ(b.n_alt, a.n_alt);
+		if (a.n) {
+			CHECK_EQ(b.x0, a.x0);
+			CHECK_EQ(b.x1, a.x1);
+		}
+		if (a.n_alt) {
+			CHECK_EQ(b.ax0, a.ax0);
+			CHECK_EQ(b.ax1, a.ax1);
+		}
+	}
+}
+
+TEST(neon_release_row_matches_the_engine_rules)
+{
+	static u8 st[2][KN], ow[2][KN];
+	unsigned int seed = 6;
+	u32 i, k, n;
+
+	for (k = 0; k < 2000; k++) {
+		bool staged = k & 1;
+		u8 id = (u8)(test_rand(&seed) % 127);
+
+		rand_bytes(st[0], KN, &seed);
+		rand_owners(ow[0], &seed, id);
+		memcpy(st[1], st[0], KN);
+		memcpy(ow[1], ow[0], KN);
+		n = test_rand(&seed) % (KN + 1);
+		for (i = 0; i < n / 16 * 16; i++) {
+			u8 s = st[0][i], tgt = s >> 4;
+
+			if (ow[0][i] != id)
+				continue;
+			st[0][i] = (u8)((staged ? epd_a2_level(tgt, s & 15) : tgt) << 4 | tgt);
+			ow[0][i] = EPD_IDLE;
+		}
+		CHECK_EQ(epd_release_row_neon(st[1], ow[1], n, id, staged), n / 16 * 16);
+		CHECK_MEM(st[1], st[0], KN);
+		CHECK_MEM(ow[1], ow[0], KN);
+	}
+}
+
+/* the 16 pixels at x as the engine repeats them one by one, without the touch-ups; false if it has to */
+static bool repeat_model(struct epd_repeat_row *m, u32 x)
+{
+	bool drop = false;
+	u64 touch = 0;
+	u32 i;
+
+	for (i = 0; i < 16; i++) {
+		u8 s = m->state[x + i], idx = (u8)(s << 4 | s >> 4);
+
+		if (m->owner[x + i] != EPD_IDLE || s >> 4 == (s & 15))
+			continue;
+		if (!bit_of(m->drive, idx))
+			drop = true;
+		else if (s == 0xef || s == 0x10)
+			touch |= 0xfull << (4 * i);
+	}
+	if (touch && drop)
+		return false;
+	for (i = 0; i < 16; i++) {
+		u8 s = m->state[x + i], idx = (u8)(s << 4 | s >> 4);
+
+		if (m->owner[x + i] != EPD_IDLE || s >> 4 == (s & 15))
+			continue;
+		if (!bit_of(m->drive, idx)) {
+			m->state[x + i] = (u8)((s & 0xf0) | s >> 4);
+			continue;
+		}
+		m->state[x + i] = idx;
+		m->owner[x + i] = (u8)m->lut;
+		m->n++;
+		m->x0 = x + i < m->x0 ? x + i : m->x0;
+		m->x1 = x + i + 1;
+	}
+	m->touch = touch;
+	return true;
+}
+
+TEST(neon_repeat_row_matches_the_engine_rules)
+{
+	static const u8 mid[] = { 0xef, 0x10, 0xfc, 0x01, 0xff, 0x00, 0xed, 0x21 };
+	static u8 st[2][KN], ow[2][KN], bits[32];
+	unsigned int seed = 7;
+	u32 i, k, n, x, stop;
+
+	for (k = 0; k < 4000; k++) {
+		struct epd_repeat_row a = { .state = st[0], .owner = ow[0], .drive = bits, .lut = 4, .x0 = ~0u }, b;
+
+		rand_bytes(st[0], KN, &seed);
+		rand_bytes(bits, 32, &seed);
+		if (k % 3 == 0)
+			memset(bits, k % 2 ? 0xff : 0, 32);
+		if (k % 4 == 0)
+			bits[0x01 >> 3] |= 1 << (0x01 & 7);
+		if (k % 4 == 1)
+			bits[0xfe >> 3] |= 1 << (0xfe & 7);
+		rand_owners(ow[0], &seed, 4);
+		for (i = 0; i < KN; i++)
+			if (test_rand(&seed) % 4 == 0)
+				st[0][i] = mid[test_rand(&seed) % sizeof(mid)];
+		memcpy(st[1], st[0], KN);
+		memcpy(ow[1], ow[0], KN);
+		b = a;
+		b.state = st[1];
+		b.owner = ow[1];
+		n = 1 + test_rand(&seed) % KN;
+		x = test_rand(&seed) % 4 ? 0 : test_rand(&seed) % n;
+		for (stop = x; stop + 16 <= n && repeat_model(&a, stop) && !a.touch; stop += 16)
+			;
+		if (stop + 16 > n || !a.touch)
+			a.touch = 0;
+		CHECK_EQ(epd_repeat_row_neon(&b, x, n), stop);
+		CHECK_EQ(b.touch, a.touch);
+		CHECK_MEM(st[1], st[0], KN);
+		CHECK_MEM(ow[1], ow[0], KN);
+		CHECK_EQ(b.n, a.n);
+		if (a.n) {
+			CHECK_EQ(b.x0, a.x0);
+			CHECK_EQ(b.x1, a.x1);
+		}
+	}
+}
+
+TEST(neon_target_row_matches_the_table)
+{
+	static u8 src[KN], a[KN], b[KN], t[16];
+	unsigned int seed = 8;
+	u32 i, n;
+
+	rand_bytes(src, KN, &seed);
+	rand_bytes(t, 16, &seed);
+	for (n = 0; n <= KN; n += 7) {
+		memset(a, 0x5a, KN);
+		memset(b, 0x5a, KN);
+		for (i = 0; i < n; i++)
+			a[i] = t[src[i] >> 4];
+		epd_target_row_neon(src, b, n, t);
+		CHECK_MEM(b, a, KN);
+	}
 }
 
 TEST(neon_row_matches_scalar)

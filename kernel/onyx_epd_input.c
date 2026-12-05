@@ -38,6 +38,10 @@ static bool defer_a2 = true;
 module_param(defer_a2, bool, 0644);
 MODULE_PARM_DESC(defer_a2, "A2 update overlapping a running A2 update: queue it whole until that one ends instead of scanning it now");
 
+static bool neon_merge = true;
+module_param(neon_merge, bool, 0644);
+MODULE_PARM_DESC(neon_merge, "claim, release and repeat the pixels of an update 16 at a time");
+
 static bool settle_regal;
 module_param(settle_regal, bool, 0644);
 MODULE_PARM_DESC(settle_regal, "Regal/Night: redraw after fast frames with the mode's own waveform, as before, instead of GC16");
@@ -172,6 +176,7 @@ void epd_start(struct onyx_epd *p)
 	epd_engine_set_aa_all(p->eng, READ_ONCE(aa_all));
 	epd_engine_set_gu_aa(p->eng, READ_ONCE(gu_aa));
 	epd_engine_set_defer_a2(p->eng, READ_ONCE(defer_a2));
+	epd_engine_set_neon_merge(p->eng, READ_ONCE(neon_merge));
 	while (epd_plane_pop(&p->pl, p->eng, conv, &d, &ret))
 		if (ret)
 			drm_dbg(&p->drm, "update mode %d dropped: %d\n", d.upd.mode, ret);

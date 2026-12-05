@@ -5,6 +5,7 @@
 #include "epd_engine.h"
 #include "epd_neon.h"
 #include "epd_row.h"
+#include "epd_tables.h"
 
 #ifdef __KERNEL__
 #include <asm/neon-intrinsics.h>
@@ -117,6 +118,172 @@ void epd_row_neon(const u8 *state, const u8 *owner, const u8 *const *cur, u32 *o
 		row_neon(state, owner, cur, out, npix, true);
 	else
 		row_neon(state, owner, cur, out, npix, false);
+}
+
+static const u8 pow2[16] = { 1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128 };
+
+static __always_inline uint8x16x2_t bitmap(const u8 *b)
+{
+	const uint8x16x2_t t = { { vld1q_u8(b), vld1q_u8(b + 16) } };
+
+	return t;
+}
+
+static __always_inline uint8x16_t bitmap_test(const uint8x16x2_t bits, uint8x16_t idx)
+{
+	return vtstq_u8(vqtbl2q_u8(bits, vshrq_n_u8(idx, 3)), vqtbl1q_u8(vld1q_u8(pow2), vandq_u8(idx, vdupq_n_u8(7))));
+}
+
+/* 4 bits per byte of a comparison result */
+static __always_inline u64 lanes(uint8x16_t m)
+{
+	return vget_lane_u64(vreinterpret_u64_u8(vshrn_n_u16(vreinterpretq_u16_u8(m), 4)), 0);
+}
+
+static __always_inline void span_add(uint8x16_t m, u32 x, u32 *n, u32 *x0, u32 *x1)
+{
+	u64 bits = lanes(m);
+	u32 a, b;
+
+	if (!bits)
+		return;
+	a = x + (u32)__builtin_ctzll(bits) / 4;
+	b = x + 16 - (u32)__builtin_clzll(bits) / 4;
+	*n += vaddvq_u8(vshrq_n_u8(m, 7));
+	*x0 = a < *x0 ? a : *x0;
+	*x1 = b > *x1 ? b : *x1;
+}
+
+/*
+ * Returns where it stopped: at xe, or at 16 pixels the caller has to merge one by one (a pixel is owned,
+ * or a table has no free LUT yet), or at the last fewer than 16.
+ */
+u32 epd_merge_row_neon(struct epd_merge_row *m, u32 x, u32 xe)
+{
+	const bool aa = m->aa && m->drive_alt, fb = !m->aa && m->drive_alt;
+	const uint8x16x2_t dm = bitmap(m->drive), da = bitmap(m->drive_alt ? m->drive_alt : m->drive);
+	const uint8x16_t k15 = vdupq_n_u8(15), idle = vdupq_n_u8(EPD_IDLE), zero = vdupq_n_u8(0);
+	const uint8x16_t full = vdupq_n_u8(m->full ? 0xff : 0), staged = vdupq_n_u8(m->staged ? 0xff : 0);
+	const uint8x16_t lut = vdupq_n_u8((u8)m->lut), lut_alt = vdupq_n_u8((u8)m->lut_alt);
+
+	for (; x + 16 <= xe; x += 16) {
+		const uint8x16_t mk = vld1q_u8(m->mask + x), todo = vtstq_u8(mk, mk);
+		uint8x16_t o, s, cur, tgt, idx, d, alt = zero, none, cm, ca;
+
+		if (!vmaxvq_u8(todo))
+			continue;
+		o = vld1q_u8(m->owner + x);
+		if (vmaxvq_u8(vbicq_u8(todo, vceqq_u8(o, idle))))
+			break;
+		s = vld1q_u8(m->state + x);
+		tgt = vld1q_u8(m->target + x);
+		cur = vshrq_n_u8(s, 4);
+		idx = vorrq_u8(vshlq_n_u8(tgt, 4), cur);
+		d = bitmap_test(dm, idx);
+		if (aa) {
+			alt = vtstq_u8(mk, vdupq_n_u8(EPD_MASK_EDGE));
+			d = vbslq_u8(alt, bitmap_test(da, idx), d);
+		} else if (fb) {
+			/* the fallback where the table has no drive, or is staged and the pixel is at a grey */
+			const uint8x16_t stage = vorrq_u8(vorrq_u8(vceqq_u8(cur, zero), vceqq_u8(cur, k15)),
+							  vmvnq_u8(vceqq_u8(cur, vandq_u8(s, k15))));
+
+			alt = vandq_u8(bitmap_test(da, idx), vornq_u8(vbicq_u8(staged, stage), d));
+			d = vorrq_u8(d, alt);
+		}
+		/* no drive, or a partial update of a pixel that is there already */
+		none = vornq_u8(vbicq_u8(vbicq_u8(vceqq_u8(cur, tgt), full), aa ? alt : zero), d);
+		cm = vbicq_u8(vbicq_u8(todo, none), alt);
+		ca = vandq_u8(vbicq_u8(todo, none), alt);
+		if ((m->lut < 0 && vmaxvq_u8(cm)) || (m->lut_alt < 0 && vmaxvq_u8(ca)))
+			break;
+		none = vandq_u8(none, todo);
+		s = vbslq_u8(none, vorrq_u8(vshlq_n_u8(cur, 4), cur), s);
+		vst1q_u8(m->state + x, vbslq_u8(vorrq_u8(cm, ca), idx, s));
+		vst1q_u8(m->owner + x, vbslq_u8(cm, lut, vbslq_u8(ca, lut_alt, o)));
+		vst1q_u8(m->mask + x, zero);
+		span_add(cm, x, &m->n, &m->x0, &m->x1);
+		span_add(ca, x, &m->n_alt, &m->ax0, &m->ax1);
+	}
+	return x;
+}
+
+/* the pixels of LUT id go idle at their new level; returns how many pixels it covered */
+u32 epd_release_row_neon(u8 *state, u8 *owner, u32 n, u8 id, bool staged)
+{
+	const uint8x16_t idv = vdupq_n_u8(id), idle = vdupq_n_u8(EPD_IDLE), k15 = vdupq_n_u8(15);
+	const uint8x16_t white = vld1q_u8(epd_a2_white), black = vld1q_u8(epd_a2_black);
+	u32 x;
+
+	for (x = 0; x + 16 <= n; x += 16) {
+		const uint8x16_t o = vld1q_u8(owner + x), mine = vceqq_u8(o, idv);
+		uint8x16_t s, tgt, level;
+
+		if (!vmaxvq_u8(mine))
+			continue;
+		s = vld1q_u8(state + x);
+		tgt = vshrq_n_u8(s, 4);
+		level = tgt;
+		if (staged) {
+			const uint8x16_t old = vandq_u8(s, k15);
+			const uint8x16_t w = vqtbl1q_u8(white, old), b = vqtbl1q_u8(black, old);
+
+			level = vbslq_u8(vandq_u8(vceqzq_u8(tgt), vtstq_u8(b, b)), b, level);
+			level = vbslq_u8(vandq_u8(vceqq_u8(tgt, k15), vtstq_u8(w, w)), w, level);
+			level = vorrq_u8(vshlq_n_u8(level, 4), tgt);
+		} else {
+			level = vorrq_u8(vshlq_n_u8(tgt, 4), tgt);
+		}
+		vst1q_u8(state + x, vbslq_u8(mine, level, s));
+		vst1q_u8(owner + x, vbslq_u8(mine, idle, o));
+	}
+	return x;
+}
+
+/*
+ * Returns where it stopped: with k->touch set, after claiming the 16 pixels there, of which those need a
+ * touch-up; else at xe, at 16 pixels to do one by one, or at the last fewer than 16.
+ */
+u32 epd_repeat_row_neon(struct epd_repeat_row *k, u32 x, u32 xe)
+{
+	const uint8x16x2_t dm = bitmap(k->drive);
+	const uint8x16_t k15 = vdupq_n_u8(15), idle = vdupq_n_u8(EPD_IDLE), lut = vdupq_n_u8((u8)k->lut);
+
+	k->touch = 0;
+	for (; x + 16 <= xe; x += 16) {
+		const uint8x16_t o = vld1q_u8(k->owner + x), s = vld1q_u8(k->state + x);
+		const uint8x16_t hi = vshrq_n_u8(s, 4);
+		const uint8x16_t cand = vbicq_u8(vceqq_u8(o, idle), vceqq_u8(hi, vandq_u8(s, k15)));
+		uint8x16_t idx, claim, drop, touch;
+
+		if (!vmaxvq_u8(cand))
+			continue;
+		idx = vorrq_u8(vshlq_n_u8(s, 4), hi);
+		claim = vandq_u8(cand, bitmap_test(dm, idx));
+		drop = vbicq_u8(cand, claim);
+		touch = vandq_u8(claim, vorrq_u8(vceqq_u8(s, vdupq_n_u8(0xef)), vceqq_u8(s, vdupq_n_u8(0x10))));
+		/* a dropped pixel may come to rest where a touch-up to its left would have passed it by */
+		if (vmaxvq_u8(touch) && vmaxvq_u8(drop))
+			break;
+		vst1q_u8(k->state + x, vbslq_u8(claim, idx, vbslq_u8(drop, vorrq_u8(vshlq_n_u8(hi, 4), hi), s)));
+		vst1q_u8(k->owner + x, vbslq_u8(claim, lut, o));
+		span_add(claim, x, &k->n, &k->x0, &k->x1);
+		k->touch = lanes(touch);
+		if (k->touch)
+			break;
+	}
+	return x;
+}
+
+void epd_target_row_neon(const u8 *src, u8 *dst, u32 n, const u8 *target16)
+{
+	const uint8x16_t t = vld1q_u8(target16);
+	u32 x;
+
+	for (x = 0; x + 16 <= n; x += 16)
+		vst1q_u8(dst + x, vqtbl1q_u8(t, vshrq_n_u8(vld1q_u8(src + x), 4)));
+	for (; x < n; x++)
+		dst[x] = target16[src[x] >> 4];
 }
 
 void epd_rgba_to_grey_neon(const u8 *src, size_t sstride, u8 *dst, size_t dstride,

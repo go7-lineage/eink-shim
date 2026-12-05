@@ -16,4 +16,7 @@ void epd_regal_fixup(u8 *frames, int n, int variant);
 int epd_mode14_frames(u8 *frames, size_t cap);
 u8 epd_a2_level(u8 target, u8 old);
 
+/* stage a pixel rests at after an A2 pass towards white or black, by its old level; 0: at the target */
+extern const u8 epd_a2_white[16], epd_a2_black[16];
+
 #endif

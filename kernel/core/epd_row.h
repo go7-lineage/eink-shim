@@ -4,6 +4,10 @@
 
 #include "epd_port.h"
 
+/* request mask bits */
+#define EPD_MASK_TODO	1
+#define EPD_MASK_EDGE	2
+
 static __always_inline void epd_row_pack(const u8 *state, const u8 *owner, const u8 *const *cur, u32 *out, u32 npix,
 					 bool swap)
 {

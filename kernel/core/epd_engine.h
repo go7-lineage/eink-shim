@@ -38,6 +38,7 @@ void epd_engine_set_gu_aa(struct epd_engine *e, bool on);
 void epd_engine_set_defer_a2(struct epd_engine *e, bool on);
 void epd_engine_set_swap(struct epd_engine *e, bool on);
 void epd_engine_set_dirty_rows(struct epd_engine *e, bool on);
+void epd_engine_set_neon_merge(struct epd_engine *e, bool on);
 const u8 *epd_engine_rows(const struct epd_engine *e);
 int epd_engine_get_cut(const struct epd_engine *e);
 int epd_engine_submit(struct epd_engine *e, const struct epd_update *u, const u8 *grey8, size_t stride);
