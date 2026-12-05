@@ -10,7 +10,7 @@ import com.android.settingslib.widget.SliderPreference;
 import com.google.android.material.slider.LabelFormatter;
 
 public class GammaFragment extends SettingsBasePreferenceFragment
-        implements Preference.OnPreferenceChangeListener {
+        implements PageActivity.Page, Preference.OnPreferenceChangeListener {
     private MainSwitchPreference gamma;
     private SliderPreference black;
     private SliderPreference curve;
@@ -28,6 +28,8 @@ public class GammaFragment extends SettingsBasePreferenceFragment
                 v -> Levels.gammaLabel(Levels.gammaFromProgress(Math.round(v))));
         white = slider("white", Levels.WHITE_STEPS,
                 v -> Integer.toString(Levels.whiteFromProgress(Math.round(v))));
+        Tiles.addLink(findPreference("footer"), GammaTile.class, R.string.gamma_tile_label,
+                R.drawable.ic_gamma);
     }
 
     private SliderPreference slider(String key, int max, LabelFormatter label) {
@@ -47,7 +49,8 @@ public class GammaFragment extends SettingsBasePreferenceFragment
         load();
     }
 
-    void load() {
+    @Override
+    public void load() {
         levels = Props.levels();
         gamma.setChecked(Props.gammaOn());
         black.setValue(levels.blackProgress());

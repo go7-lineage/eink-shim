@@ -39,6 +39,12 @@
         </activity>
 
         <activity
+            android:name=".ModeActivity"
+            android:label="@string/mode_title"
+            android:theme="@style/Theme.SubSettingsBase"
+            android:exported="false" />
+
+        <activity
             android:name=".GammaActivity"
             android:label="@string/gamma_title"
             android:theme="@style/Theme.SubSettingsBase"

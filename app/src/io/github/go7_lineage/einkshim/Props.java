@@ -3,10 +3,19 @@ package io.github.go7_lineage.einkshim;
 import android.os.SystemProperties;
 import android.util.Log;
 
+import java.util.Arrays;
+
 final class Props {
     private static final String TAG = "EinkSettings";
     private static final String GAMMA = "persist.vendor.eink_shim.gamma";
     private static final String LEVELS = "persist.vendor.eink_shim.levels";
+    private static final String MODE = "persist.vendor.eink_shim.mode";
+
+    // Same names as ui_modes in kernel/core/epd_ui.c
+    static final String[] MODES = { "speed", "normal", "regal", "night" };
+    static final int[] MODE_NAMES = {
+        R.string.mode_speed, R.string.mode_normal, R.string.mode_regal, R.string.mode_night,
+    };
 
     private Props() {
     }
@@ -25,6 +34,18 @@ final class Props {
 
     static void setLevels(Levels l) {
         set(LEVELS, l.format());
+    }
+
+    static int mode() {
+        String mode = SystemProperties.get(MODE, "");
+        for (int i = 0; i < MODES.length; i++) {
+            if (MODES[i].equals(mode)) return i;
+        }
+        return Arrays.asList(MODES).indexOf("normal");
+    }
+
+    static void setMode(int mode) {
+        set(MODE, MODES[mode]);
     }
 
     private static void set(String key, String value) {

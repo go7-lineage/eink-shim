@@ -3,6 +3,15 @@
     android:title="@string/app_name">
 
     <Preference
+        android:key="mode"
+        android:title="@string/mode_title"
+        android:persistent="false">
+        <intent
+            android:targetPackage="io.github.go7_lineage.einkshim"
+            android:targetClass="io.github.go7_lineage.einkshim.ModeActivity" />
+    </Preference>
+
+    <Preference
         android:key="gamma"
         android:title="@string/gamma_title"
         android:summary="@string/gamma_description"

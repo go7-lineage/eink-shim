@@ -1,15 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">E-ink</string>
-    <string name="homepage_summary">Gamma correction</string>
+    <string name="homepage_summary">Refresh mode, gamma correction</string>
     <string name="tile_label">E-Ink</string>
     <string name="gamma_tile_label">Gamma</string>
     <string name="on">On</string>
     <string name="off">Off</string>
+    <string name="add_tile">Add tile to Quick Settings</string>
+    <string name="tile_already_added">This tile is already in Quick Settings</string>
+    <string name="mode_title">Refresh mode</string>
+    <string name="mode_speed">Speed</string>
+    <string name="mode_speed_summary">Fastest, for scrolling and video. Greys show as dot patterns</string>
+    <string name="mode_normal">Normal</string>
+    <string name="mode_normal_summary">Everyday use, with full greys</string>
+    <string name="mode_regal">Regal</string>
+    <string name="mode_regal_summary">For reading, with less ghosting when pages change</string>
+    <string name="mode_night">Night</string>
+    <string name="mode_night_summary">White on black. Apps with a dark theme turn light</string>
+    <string name="mode_preview_hint">Scroll the preview to try the selected mode</string>
+    <string name="mode_footer">The E-Ink tile in Quick Settings also switches between these modes.</string>
     <string name="gamma_title">Gamma correction</string>
     <string name="gamma_description">Darken greys and set black and white points</string>
     <string name="gamma_switch">Use gamma correction</string>
-    <string name="gamma_summary">Higher gamma darkens greys. Greys below the black point turn black, greys above the white point turn white.</string>
+    <string name="gamma_summary">Higher gamma darkens greys. Greys below the black point turn black, greys above the white point turn white.\n\nThe Gamma tile in Quick Settings also turns gamma correction on and off.</string>
     <string name="black_point">Black point</string>
     <string name="gamma_value">Gamma</string>
     <string name="white_point">White point</string>
@@ -23,6 +36,9 @@
     <string name="preview_union_station_credit">Jack Delano, 1943 · Public domain</string>
     <string name="preview_alice_title" translatable="false">Alice\'s Adventures in Wonderland</string>
     <string name="preview_alice_credit">Lewis Carroll and John Tenniel, 1866 · Public domain</string>
+    <string name="preview_alice_chapter" translatable="false">CHAPTER I.\nDown the Rabbit-Hole</string>
+    <string name="preview_alice_text_credit">Lewis Carroll, 1865 · Public domain</string>
+    <string name="preview_alice_text" translatable="false">Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do: once or twice she had peeped into the book her sister was reading, but it had no pictures or conversations in it, “and what is the use of a book,” thought Alice “without pictures or conversations?”\n\nSo she was considering in her own mind (as well as she could, for the hot day made her feel very sleepy and stupid), whether the pleasure of making a daisy-chain would be worth the trouble of getting up and picking the daisies, when suddenly a White Rabbit with pink eyes ran close by her.\n\nThere was nothing so <i>very</i> remarkable in that; nor did Alice think it so <i>very</i> much out of the way to hear the Rabbit say to itself, “Oh dear! Oh dear! I shall be late!” (when she thought it over afterwards, it occurred to her that she ought to have wondered at this, but at the time it all seemed quite natural); but when the Rabbit actually <i>took a watch out of its waistcoat-pocket</i>, and looked at it, and then hurried on, Alice started to her feet, for it flashed across her mind that she had never before seen a rabbit with either a waistcoat-pocket, or a watch to take out of it, and burning with curiosity, she ran across the field after it, and fortunately was just in time to see it pop down a large rabbit-hole under the hedge.\n\nIn another moment down went Alice after it, never once considering how in the world she was to get out again.\n\nThe rabbit-hole went straight on like a tunnel for some way, and then dipped suddenly down, so suddenly that Alice had not a moment to think about stopping herself before she found herself falling down a very deep well.\n\nEither the well was very deep, or she fell very slowly, for she had plenty of time as she went down to look about her and to wonder what was going to happen next. First, she tried to look down and make out what she was coming to, but it was too dark to see anything; then she looked at the sides of the well, and noticed that they were filled with cupboards and book-shelves; here and there she saw maps and pictures hung upon pegs. She took down a jar from one of the shelves as she passed; it was labelled “ORANGE MARMALADE”, but to her great disappointment it was empty: she did not like to drop the jar for fear of killing somebody underneath, so managed to put it into one of the cupboards as she fell past it.</string>
     <string name="preview_roundhouse_wipers_title" translatable="false">Women workers employed as wipers in the roundhouse having lunch in their rest room, C. &amp; N.W. R.R., Clinton, Iowa</string>
     <string name="preview_roundhouse_wipers_credit">Jack Delano, 1943 · Public domain</string>
     <string name="preview_melencolia_title" translatable="false">Melencolia I</string>

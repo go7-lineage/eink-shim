@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    android:title="@string/mode_title">
+
+    <io.github.go7_lineage.einkshim.ModePreviewPreference
+        android:key="preview"
+        android:persistent="false" />
+
+    <com.android.settingslib.widget.SelectorWithWidgetPreference
+        android:key="speed"
+        android:title="@string/mode_speed"
+        android:summary="@string/mode_speed_summary"
+        android:persistent="false" />
+
+    <com.android.settingslib.widget.SelectorWithWidgetPreference
+        android:key="normal"
+        android:title="@string/mode_normal"
+        android:summary="@string/mode_normal_summary"
+        android:persistent="false" />
+
+    <com.android.settingslib.widget.SelectorWithWidgetPreference
+        android:key="regal"
+        android:title="@string/mode_regal"
+        android:summary="@string/mode_regal_summary"
+        android:persistent="false" />
+
+    <com.android.settingslib.widget.SelectorWithWidgetPreference
+        android:key="night"
+        android:title="@string/mode_night"
+        android:summary="@string/mode_night_summary"
+        android:persistent="false" />
+
+    <com.android.settingslib.widget.FooterPreference
+        android:key="footer"
+        android:title="@string/mode_footer"
+        android:selectable="false"
+        android:persistent="false" />
+</PreferenceScreen>

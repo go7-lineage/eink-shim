@@ -9,6 +9,7 @@ android_app {
         "SettingsLibCollapsingToolbarBaseActivity",
         "SettingsLibFooterPreference",
         "SettingsLibMainSwitchPreference",
+        "SettingsLibSelectorWithWidgetPreference",
         "SettingsLibSettingsTheme",
         "SettingsLibSliderPreference",
         "androidx.preference_preference",
