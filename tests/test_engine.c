@@ -57,6 +57,7 @@ static void rig_init_wbf(struct rig *r, const struct epd_engine_cfg *cfg, const 
 		abort();
 	CHECK_EQ(err, 0);
 	epd_engine_set_neon_merge(r->e, true);
+	epd_engine_set_neon_rows(r->e, true);
 }
 
 static void rig_init_cfg(struct rig *r, const struct epd_engine_cfg *cfg)
@@ -1585,6 +1586,7 @@ static void twin_init(struct twin *t, unsigned int *seed)
 		epd_engine_set_aa_all(t->e[i], aa_all);
 		epd_engine_set_gu_aa(t->e[i], halo);
 		epd_engine_set_neon_merge(t->e[i], i == 1);
+		epd_engine_set_neon_rows(t->e[i], i == 1);
 	}
 }
 

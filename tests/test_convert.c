@@ -801,6 +801,44 @@ TEST(neon_target_row_matches_the_table)
 	}
 }
 
+TEST(neon_row_luts_matches_scalar)
+{
+	static u8 state[160], owner[160], tab[4][256], tab2[4][64], zero[256];
+	static const u8 ids[4] = { 9, 0, 126, 77 };
+	const u8 *cur[EPD_IDLE + 1], *t2[4];
+	u32 a[20], b[20], npix, i, k;
+	unsigned int seed = 78;
+
+	for (i = 0; i <= EPD_IDLE; i++)
+		cur[i] = zero;
+	for (i = 0; i < 4; i++) {
+		for (k = 0; k < 256; k++) {
+			tab[i][k] = (u8)(test_rand(&seed) % 4);
+			tab2[i][k >> 2] |= (u8)(tab[i][k] << 2 * (k & 3));
+		}
+		cur[ids[i]] = tab[i];
+		t2[i] = tab2[i];
+	}
+	for (k = 0; k < 600; k++) {
+		u32 run = 1 + test_rand(&seed) % (k % 3 ? 40 : 3);
+		int n = 1 + (int)(test_rand(&seed) % 4);
+		u8 o = 0;
+
+		for (i = 0; i < 160; i++) {
+			if (i % run == 0)
+				o = test_rand(&seed) % 3 ? ids[test_rand(&seed) % (u32)n] : EPD_IDLE;
+			owner[i] = o;
+			state[i] = (u8)test_rand(&seed);
+		}
+		npix = 16 * (1 + test_rand(&seed) % 10);
+		for (i = 0; i < 20; i++)
+			a[i] = b[i] = 0xabcd0000u | (test_rand(&seed) & 0xffff);
+		epd_row_scalar(state, owner, cur, a, npix, k & 1);
+		epd_row_luts_neon(state, owner, b, npix, ids, t2, n, k & 1);
+		CHECK_MEM(b, a, sizeof(a));
+	}
+}
+
 TEST(neon_row_matches_scalar)
 {
 	static u8 state[160], owner[160], tab[4][256], zero[256];

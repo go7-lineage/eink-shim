@@ -9,6 +9,7 @@
 
 struct epd_table {
 	u8 *t;		/* n x 256, indexed by state */
+	u8 *t2;		/* n x 64: the same, 2 bits a state, or NULL */
 	u16 n;
 	int users;	/* active LUTs */
 	bool retired;
@@ -56,6 +57,7 @@ struct epd_engine {
 	bool swap;
 	bool dirty_rows;
 	bool neon_merge;
+	bool neon_rows;
 	u8 *row_now;		/* rows with data in last_buf */
 	u8 *row_act;
 	const u32 *last_buf;
@@ -106,6 +108,7 @@ static struct epd_table **cache_slot(struct epd_engine *e, int t, int slot, bool
 static void table_free(struct epd_table *t)
 {
 	epd_free(t->t);
+	epd_free(t->t2);
 	epd_free(t);
 }
 
@@ -149,6 +152,15 @@ static void table_index(struct epd_table *ct)
 		for (f = 0; f < ct->n && !ct->drive[i]; f++)
 			ct->drive[i] = ct->t[f * 256 + i] != 0;
 		ct->dbits[i >> 3] |= (u8)(ct->drive[i] << (i & 7));
+	}
+	ct->t2 = epd_zalloc((size_t)ct->n * 64);
+	for (i = 0; ct->t2 && i < ct->n * 256; i++) {
+		if (ct->t[i] > 3) {
+			epd_free(ct->t2);
+			ct->t2 = NULL;
+			break;
+		}
+		ct->t2[i >> 2] |= (u8)(ct->t[i] << 2 * (i & 3));
 	}
 	for (nw = 0; nw < 16; nw++)
 		for (old = 0; old < 16; old++)
@@ -958,6 +970,46 @@ void epd_row_scalar(const u8 *state, const u8 *owner, const u8 *const *cur, u32 
 #define epd_row epd_row_scalar
 #endif
 
+#define ROW_LUTS	4
+
+/* packs the row with a lookup per LUT if at most ROW_LUTS of the active LUTs on[] reach it; false if it can't */
+static bool row_luts(const struct epd_engine *e, const u8 *on, int non, u32 y, const u8 *state, const u8 *owner,
+		     u32 *out, u32 npix)
+{
+#ifdef EPD_NEON
+	const u8 *t2[ROW_LUTS];
+	u8 ids[ROW_LUTS];
+	int i, n = 0;
+
+	if (!e->neon_rows || npix % 16)
+		return false;
+	for (i = 0; i < non; i++) {
+		const struct epd_lut *l = &e->lut[on[i]];
+
+		if (y < l->y0 || y >= l->y1)
+			continue;
+		if (n == ROW_LUTS || !l->table->t2)
+			return false;
+		ids[n] = on[i];
+		t2[n++] = l->table->t2 + (size_t)l->frame * 64;
+	}
+	if (!n)
+		return false;
+	epd_row_luts_neon(state, owner, out, npix, ids, t2, n, e->swap);
+	return true;
+#else
+	(void)e;
+	(void)on;
+	(void)non;
+	(void)y;
+	(void)state;
+	(void)owner;
+	(void)out;
+	(void)npix;
+	return false;
+#endif
+}
+
 int epd_engine_tick(struct epd_engine *e, u32 *buf)
 {
 	EPD_SIMD_STATE;
@@ -969,6 +1021,8 @@ int epd_engine_tick(struct epd_engine *e, u32 *buf)
 	int nfin = 0, i, j;
 	struct epd_req *ready = NULL, **ready_tail = &ready, **pp, *r;
 	u8 *act = e->row_act, *had = e->row_now;
+	u8 on[EPD_NLUTS];
+	int non = 0;
 	bool all;
 
 	if (!epd_engine_busy(e))
@@ -984,6 +1038,7 @@ int epd_engine_tick(struct epd_engine *e, u32 *buf)
 		if (!l->active)
 			continue;
 		cur[i] = l->table->t + (size_t)l->frame * 256;
+		on[non++] = (u8)i;
 		memset(act + l->y0, 1, (size_t)l->y1 - l->y0);
 		x0 = l->x0 < x0 ? l->x0 : x0;
 		x1 = l->x1 > x1 ? l->x1 : x1;
@@ -1006,7 +1061,8 @@ int epd_engine_tick(struct epd_engine *e, u32 *buf)
 			continue;
 		}
 		clear_words(row, 0, x0 / 8);
-		epd_row(e->state + p + x0, e->owner + p + x0, cur, row + x0 / 8, x1 - x0, e->swap);
+		if (!row_luts(e, on, non, y, e->state + p + x0, e->owner + p + x0, row + x0 / 8, x1 - x0))
+			epd_row(e->state + p + x0, e->owner + p + x0, cur, row + x0 / 8, x1 - x0, e->swap);
 		clear_words(row, x1 / 8, e->w / 8u);
 		simd_row_done(y);
 	}
@@ -1151,6 +1207,11 @@ void epd_engine_set_dirty_rows(struct epd_engine *e, bool on)
 void epd_engine_set_neon_merge(struct epd_engine *e, bool on)
 {
 	e->neon_merge = on;
+}
+
+void epd_engine_set_neon_rows(struct epd_engine *e, bool on)
+{
+	e->neon_rows = on;
 }
 
 const u8 *epd_engine_rows(const struct epd_engine *e)

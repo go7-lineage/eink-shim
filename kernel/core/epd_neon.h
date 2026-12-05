@@ -33,6 +33,8 @@ u32 epd_merge_row_neon(struct epd_merge_row *m, u32 x, u32 xe);
 u32 epd_release_row_neon(u8 *state, u8 *owner, u32 n, u8 id, bool staged);
 u32 epd_repeat_row_neon(struct epd_repeat_row *k, u32 x, u32 xe);
 void epd_target_row_neon(const u8 *src, u8 *dst, u32 n, const u8 *target16);
+void epd_row_luts_neon(const u8 *state, const u8 *owner, u32 *out, u32 npix, const u8 *ids,
+		       const u8 *const *t2, int n, bool swap);
 void epd_row_neon(const u8 *state, const u8 *owner, const u8 *const *cur, u32 *out, u32 npix, bool swap);
 void epd_rgba_to_grey_neon(const u8 *src, size_t sstride, u8 *dst, size_t dstride, u32 w, u32 h, u8 mask, bool ggg,
 			   bool bgr);

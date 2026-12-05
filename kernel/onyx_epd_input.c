@@ -42,6 +42,10 @@ static bool neon_merge = true;
 module_param(neon_merge, bool, 0644);
 MODULE_PARM_DESC(neon_merge, "claim, release and repeat the pixels of an update 16 at a time");
 
+static bool neon_rows = true;
+module_param(neon_rows, bool, 0644);
+MODULE_PARM_DESC(neon_rows, "pack a row of up to four running updates with one small table lookup per update");
+
 static bool settle_regal;
 module_param(settle_regal, bool, 0644);
 MODULE_PARM_DESC(settle_regal, "Regal/Night: redraw after fast frames with the mode's own waveform, as before, instead of GC16");
@@ -177,6 +181,7 @@ void epd_start(struct onyx_epd *p)
 	epd_engine_set_gu_aa(p->eng, READ_ONCE(gu_aa));
 	epd_engine_set_defer_a2(p->eng, READ_ONCE(defer_a2));
 	epd_engine_set_neon_merge(p->eng, READ_ONCE(neon_merge));
+	epd_engine_set_neon_rows(p->eng, READ_ONCE(neon_rows));
 	while (epd_plane_pop(&p->pl, p->eng, conv, &d, &ret))
 		if (ret)
 			drm_dbg(&p->drm, "update mode %d dropped: %d\n", d.upd.mode, ret);
