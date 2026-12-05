@@ -98,19 +98,47 @@ void epd_frame_encode(const struct epd_timing *t, const u32 *tmpl, const u8 *dri
 	}
 }
 
+static void copy_words(const u32 *s, u32 *d, size_t n, bool swap)
+{
+	size_t x;
+
+	if (!swap) {
+		memcpy(d, s, n * sizeof(*s));
+		return;
+	}
+	for (x = 0; x < n; x++)
+		d[x] = (s[x] & 0xffff0000u) | (s[x] & 0xff) << 8 | (s[x] >> 8 & 0xff);
+}
+
 void epd_frame_copy(const struct epd_timing *t, const u32 *src, u32 *dst, size_t pitch, bool swap)
 {
-	u32 lt = epd_lt(t), rows = epd_rows(t), x, y;
+	u32 lt = epd_lt(t), rows = epd_rows(t), y;
 
-	for (y = 0; y < rows; y++) {
-		u32 *d = dst + (size_t)y * (pitch / sizeof(*dst));
-		const u32 *s = src + (size_t)y * lt;
+	for (y = 0; y < rows; y++)
+		copy_words(src + (size_t)y * lt, dst + (size_t)y * (pitch / sizeof(*dst)), lt, swap);
+}
 
-		if (!swap) {
-			memcpy(d, s, (size_t)lt * sizeof(*s));
+void epd_frame_copy_rows(const struct epd_timing *t, const u32 *src, u32 *dst, size_t pitch, bool swap,
+			 const u8 *now, u8 *have)
+{
+	u32 lt = epd_lt(t), start = epd_data_start(t), n = t->width / 8u, y;
+	size_t dlt = pitch / sizeof(*dst), row = start / lt, col = start % lt;
+	bool wraps = col + n > lt;
+
+	for (y = 0; y < t->height; y++) {
+		size_t at = start + (size_t)y * lt, left, part;
+
+		if (!(now[y] | have[y]))
+			continue;
+		have[y] = now[y];
+		if (!wraps) {
+			copy_words(src + at, dst + (row + y) * dlt + col, n, swap);
 			continue;
 		}
-		for (x = 0; x < lt; x++)
-			d[x] = (s[x] & 0xffff0000u) | (s[x] & 0xff) << 8 | (s[x] >> 8 & 0xff);
+		for (left = n; left; left -= part, at += part) {
+			part = lt - at % lt;
+			part = part < left ? part : left;
+			copy_words(src + at, dst + at / lt * dlt + at % lt, part, swap);
+		}
 	}
 }

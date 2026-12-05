@@ -184,3 +184,61 @@ TEST(frame_copy_keeps_words_or_swaps_the_data_bytes)
 	free(src);
 	free(dst);
 }
+
+/* frames whose rows without the flag carry no data, as the engine's do with dirty rows on */
+static void rows_frame(const struct epd_timing *t, const u32 *tmpl, u32 *src, u8 *now, unsigned int *seed)
+{
+	u32 lt = epd_lt(t), x, y;
+
+	memcpy(src, tmpl, epd_frame_words(t) * sizeof(*src));
+	for (y = 0; y < t->height; y++) {
+		now[y] = test_rand(seed) % 3 == 0;
+		for (x = 0; now[y] && x < t->width / 8u; x++)
+			src[epd_data_start(t) + (size_t)y * lt + x] |= test_rand(seed) & 0xffff;
+	}
+}
+
+static void frame_copy_rows_case(const struct epd_timing *t)
+{
+	u32 lt = epd_lt(t), rows = epd_rows(t);
+	size_t n = epd_frame_words(t), pitch = (size_t)lt * 4 + 8, i;
+	u32 *tmpl = malloc(n * sizeof(*tmpl)), *src = malloc(n * sizeof(*src));
+	u32 *dst[2] = { malloc(rows * pitch), malloc(rows * pitch) }, *want = malloc(rows * pitch);
+	u8 *now = malloc(t->height), *have[2] = { calloc(t->height, 1), calloc(t->height, 1) };
+	unsigned int seed = 11;
+	int k;
+
+	epd_frame_template(t, tmpl);
+	for (k = 0; k < 2; k++) {
+		memset(dst[k], 0x5a, rows * pitch);
+		epd_frame_copy(t, tmpl, dst[k], pitch, false);
+	}
+	for (k = 0; k < 40; k++) {
+		bool swap = k % 5 < 2;
+		unsigned int d = test_rand(&seed) % 2;
+
+		rows_frame(t, tmpl, src, now, &seed);
+		memset(want, 0x5a, rows * pitch);
+		epd_frame_copy(t, src, want, pitch, swap);
+		epd_frame_copy_rows(t, src, dst[d], pitch, swap, now, have[d]);
+		CHECK_MEM(dst[d], want, rows * pitch);
+		CHECK_MEM(have[d], now, t->height);
+	}
+	for (i = 0; i < 2; i++) {
+		free(dst[i]);
+		free(have[i]);
+	}
+	free(tmpl);
+	free(src);
+	free(want);
+	free(now);
+}
+
+TEST(frame_copy_rows_matches_a_whole_copy)
+{
+	struct epd_timing wrap = fixture_timing;
+
+	frame_copy_rows_case(&fixture_timing);
+	wrap.width_dummy_ldl = 8;	/* the data of a row then runs into the next line of the frame */
+	frame_copy_rows_case(&wrap);
+}

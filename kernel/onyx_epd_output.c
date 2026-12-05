@@ -29,6 +29,10 @@ static bool keep_mapped = true;
 module_param(keep_mapped, bool, 0644);
 MODULE_PARM_DESC(keep_mapped, "hold a handle on each output buffer, so that the DSI host keeps it mapped between frames");
 
+bool epd_param_dirty_rows = true;
+module_param_named(dirty_rows, epd_param_dirty_rows, bool, 0644);
+MODULE_PARM_DESC(dirty_rows, "pack and copy out only the panel rows that carry data or did in that buffer's last frame");
+
 bool epd_param_swap_rg = true;
 module_param_named(swap_rg, epd_param_swap_rg, bool, 0644);
 MODULE_PARM_DESC(swap_rg, "swap the two data bytes per word");
@@ -106,15 +110,25 @@ static bool epd_out_can_queue(struct onyx_epd *p)
 	return ok || kthread_should_stop();
 }
 
-static void epd_copy_frame(struct onyx_epd *p, int f, const u32 *src, bool swap)
+static void epd_copy_frame(struct onyx_epd *p, int f, const u32 *src, bool swap, const u8 *rows)
 {
 	u64 t0 = ktime_get_ns();
 
-	epd_frame_copy(&epd_timing_go7, src, p->buf_vaddr[f], p->buf[f]->pitch, swap);
+	if (rows && p->buf_rows_ok[f] && READ_ONCE(epd_param_dirty_rows)) {
+		epd_frame_copy_rows(&epd_timing_go7, src, p->buf_vaddr[f], p->buf[f]->pitch, swap, rows,
+				    p->buf_rows[f]);
+	} else {
+		epd_frame_copy(&epd_timing_go7, src, p->buf_vaddr[f], p->buf[f]->pitch, swap);
+		if (rows)
+			memcpy(p->buf_rows[f], rows, EPD_H);
+		else
+			memset(p->buf_rows[f], 0, EPD_H);
+		p->buf_rows_ok[f] = true;
+	}
 	epd_stat(&p->st_copy, t0);
 }
 
-void epd_queue_frame(struct onyx_epd *p, bool swap)
+void epd_queue_frame(struct onyx_epd *p, bool swap, const u8 *rows)
 {
 	int f;
 
@@ -126,7 +140,7 @@ void epd_queue_frame(struct onyx_epd *p, bool swap)
 	spin_unlock(&p->out_lock);
 	if (WARN_ON_ONCE(f < 0))
 		return;
-	epd_copy_frame(p, f, p->frame, swap);
+	epd_copy_frame(p, f, p->frame, swap, rows);
 	spin_lock(&p->out_lock);
 	epd_ring_end_fill(&p->ring);
 	spin_unlock(&p->out_lock);
@@ -186,7 +200,7 @@ int epd_out_thread(void *data)
 			continue;
 		}
 		if (null) {
-			epd_copy_frame(p, c, p->tmpl, false);
+			epd_copy_frame(p, c, p->tmpl, false, NULL);
 		} else {
 			wake_up(&p->out_wq);
 			if (!READ_ONCE(p->link_primed) && READ_ONCE(p->link_on)) {

@@ -100,6 +100,7 @@ static int epd_thread(void *data)
 			swap = READ_ONCE(epd_param_swap_rg);
 			in_tick = swap && READ_ONCE(tick_swap);
 			epd_engine_set_swap(p->eng, in_tick);
+			epd_engine_set_dirty_rows(p->eng, READ_ONCE(epd_param_dirty_rows));
 			t0 = ktime_get_ns();
 			ret = epd_engine_tick(p->eng, p->frame);
 			epd_stat(&p->st_tick, t0);
@@ -109,7 +110,7 @@ static int epd_thread(void *data)
 				p->kick = true;
 			mutex_unlock(&p->lock);
 			if (ret == 1)
-				epd_queue_frame(p, swap && !in_tick);
+				epd_queue_frame(p, swap && !in_tick, epd_engine_rows(p->eng));
 			mutex_lock(&p->lock);
 		}
 		if (!busy)
@@ -368,7 +369,7 @@ static int onyx_epd_probe(struct platform_device *pdev)
 	const struct epd_timing *t = &epd_timing_go7;
 	struct drm_device *out;
 	struct onyx_epd *p;
-	int ret;
+	int ret, i;
 
 	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(64));
 	if (ret)
@@ -417,6 +418,11 @@ static int onyx_epd_probe(struct platform_device *pdev)
 	p->fbmap_pages = devm_kcalloc(dev, EPD_MAP_PAGES, sizeof(*p->fbmap_pages), GFP_KERNEL);
 	if (!p->frame || !p->tmpl || !p->fbmap_pages)
 		return -ENOMEM;
+	for (i = 0; i < EPD_NBUF; i++) {
+		p->buf_rows[i] = devm_kzalloc(dev, EPD_H, GFP_KERNEL);
+		if (!p->buf_rows[i])
+			return -ENOMEM;
+	}
 	ret = epd_plane_init(&p->pl, EPD_W, EPD_H, true);
 	if (ret)
 		return ret;

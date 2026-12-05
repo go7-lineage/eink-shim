@@ -40,5 +40,7 @@ static inline u32 epd_data_start(const struct epd_timing *t)
 void epd_frame_template(const struct epd_timing *t, u32 *buf);
 void epd_frame_encode(const struct epd_timing *t, const u32 *tmpl, const u8 *drive, u32 *buf);
 void epd_frame_copy(const struct epd_timing *t, const u32 *src, u32 *dst, size_t pitch, bool swap);
+void epd_frame_copy_rows(const struct epd_timing *t, const u32 *src, u32 *dst, size_t pitch, bool swap,
+			 const u8 *now, u8 *have);
 
 #endif

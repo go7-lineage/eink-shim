@@ -53,6 +53,10 @@ struct epd_engine {
 	bool gu_aa;
 	bool defer_a2;
 	bool swap;
+	bool dirty_rows;
+	u8 *row_now;		/* rows with data in last_buf */
+	u8 *row_act;
+	const u32 *last_buf;
 	struct epd_table **halo;
 	struct epd_lut lut[EPD_NLUTS];
 	u32 seq, req_seq;
@@ -792,13 +796,17 @@ int epd_engine_tick(struct epd_engine *e, u32 *buf)
 	u32 lt = epd_lt(t), start = epd_data_start(t), y;
 	const u8 **cur = e->cur;
 	int *finished = e->finished;
-	u32 y0 = 0xffff, y1 = 0, x0 = 0xffff, x1 = 0;
+	u32 x0 = 0xffff, x1 = 0;
 	int nfin = 0, i, j;
 	struct epd_req *ready = NULL, **ready_tail = &ready, **pp, *r;
+	u8 *act = e->row_act, *had = e->row_now;
+	bool all;
 
 	if (!epd_engine_busy(e))
 		return 0;
 
+	all = !e->dirty_rows || buf != e->last_buf;
+	memset(act, 0, e->h);
 	for (i = 0; i <= EPD_IDLE; i++)
 		cur[i] = e->zero;
 	for (i = 0; i < EPD_NLUTS; i++) {
@@ -807,8 +815,7 @@ int epd_engine_tick(struct epd_engine *e, u32 *buf)
 		if (!l->active)
 			continue;
 		cur[i] = l->table->t + (size_t)l->frame * 256;
-		y0 = l->y0 < y0 ? l->y0 : y0;
-		y1 = l->y1 > y1 ? l->y1 : y1;
+		memset(act + l->y0, 1, (size_t)l->y1 - l->y0);
 		x0 = l->x0 < x0 ? l->x0 : x0;
 		x1 = l->x1 > x1 ? l->x1 : x1;
 	}
@@ -816,13 +823,17 @@ int epd_engine_tick(struct epd_engine *e, u32 *buf)
 	x1 = (x1 + 15) & ~15u;
 	if (x1 > e->w)
 		x1 = e->w;
+	e->row_act = had;
+	e->row_now = act;
+	e->last_buf = buf;
 	epd_simd_begin();
 	for (y = 0; y < e->h; y++) {
 		u32 *row = buf + start + (size_t)y * lt;
 		size_t p = (size_t)y * e->w;
 
-		if (y < y0 || y >= y1) {
-			clear_words(row, 0, e->w / 8u);
+		if (!act[y]) {
+			if (all || had[y])
+				clear_words(row, 0, e->w / 8u);
 			continue;
 		}
 		clear_words(row, 0, x0 / 8);
@@ -966,6 +977,16 @@ void epd_engine_set_swap(struct epd_engine *e, bool on)
 	e->swap = on;
 }
 
+void epd_engine_set_dirty_rows(struct epd_engine *e, bool on)
+{
+	e->dirty_rows = on;
+}
+
+const u8 *epd_engine_rows(const struct epd_engine *e)
+{
+	return e->row_now;
+}
+
 int epd_engine_get_cut(const struct epd_engine *e)
 {
 	return e->cfg.tables.cut;
@@ -1003,7 +1024,9 @@ struct epd_engine *epd_engine_create(const struct epd_engine_cfg *cfg, const u8 
 	e->cache = epd_zalloc(sizeof(*e->cache) * e->wf.n_temps * e->wf.n_modes * CACHE_VARIANTS);
 	e->halo = epd_zalloc(sizeof(*e->halo) * e->wf.n_temps);
 	e->mark = epd_zalloc(px);
-	if (!e->state || !e->owner || !e->cache || !e->halo || !e->mark)
+	e->row_now = epd_zalloc(e->h);
+	e->row_act = epd_zalloc(e->h);
+	if (!e->state || !e->owner || !e->cache || !e->halo || !e->mark || !e->row_now || !e->row_act)
 		goto err_mem;
 	memset(e->owner, EPD_IDLE, px);
 	return e;
@@ -1012,6 +1035,8 @@ err_mem:
 	epd_free(e->state);
 	epd_free(e->owner);
 	epd_free(e->mark);
+	epd_free(e->row_now);
+	epd_free(e->row_act);
 	epd_free(e->cache);
 	epd_free(e->halo);
 err_wbf:
@@ -1049,6 +1074,8 @@ void epd_engine_destroy(struct epd_engine *e)
 	epd_free(e->state);
 	epd_free(e->owner);
 	epd_free(e->mark);
+	epd_free(e->row_now);
+	epd_free(e->row_act);
 	epd_wbf_release(&e->wf);
 	epd_free(e);
 }

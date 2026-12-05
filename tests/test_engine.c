@@ -281,6 +281,82 @@ TEST(engine_swap_packs_the_data_bytes_swapped)
 	rig_free(&b);
 }
 
+/* b tracks the rows with data, a rewrites every row: both must pack the same frames */
+static void dirty_rows_step(struct rig *a, struct rig *b, int ticks)
+{
+	size_t n = epd_frame_words(&fixture_timing);
+	const u8 *rows;
+	u32 x, y;
+	int k;
+
+	for (k = 0; k < ticks; k++) {
+		int busy = epd_engine_tick(a->e, a->frame);
+
+		CHECK_EQ(epd_engine_tick(b->e, b->frame), busy);
+		CHECK_MEM(b->frame, a->frame, n * sizeof(u32));
+		rows = epd_engine_rows(b->e);
+		for (y = 0; busy && y < H; y++)
+			for (x = 0; x < W; x++)
+				CHECK(rows[y] || !drive_at(b, x, y));
+	}
+}
+
+static void dirty_rows_submit(struct rig *a, struct rig *b, u16 top, u16 h, int mode, u8 level)
+{
+	fill(a, level);
+	fill(b, level);
+	CHECK_EQ(submit(a, 5, top, 30, h, mode, true, 1), 0);
+	CHECK_EQ(submit(b, 5, top, 30, h, mode, true, 1), 0);
+}
+
+TEST(engine_dirty_rows_packs_the_same_frames)
+{
+	struct rig a, b;
+
+	rig_init(&a);
+	rig_init(&b);
+	epd_engine_set_dirty_rows(b.e, true);
+	dirty_rows_submit(&a, &b, 0, 2, GC16, 9);
+	dirty_rows_step(&a, &b, 2);
+	dirty_rows_submit(&a, &b, 4, 2, DU, 15);
+	dirty_rows_step(&a, &b, 40);
+	CHECK(!epd_engine_busy(b.e));
+	dirty_rows_submit(&a, &b, 3, 1, GC16, 2);
+	dirty_rows_step(&a, &b, 1);
+	CHECK_MEM(epd_engine_rows(b.e), ((const u8[H]){ [3] = 1 }), H);
+	dirty_rows_step(&a, &b, 40);
+	rig_free(&a);
+	rig_free(&b);
+}
+
+TEST(engine_dirty_rows_rewrites_a_new_buffer_whole)
+{
+	size_t n = epd_frame_words(&fixture_timing), i;
+	struct rig a, b;
+	u32 *other = malloc(n * sizeof(u32)), *keep;
+
+	rig_init(&a);
+	rig_init(&b);
+	epd_engine_set_dirty_rows(b.e, true);
+	dirty_rows_submit(&a, &b, 1, 2, GC16, 9);
+	dirty_rows_step(&a, &b, 1);
+	for (i = 0; i < n; i++)
+		other[i] = b.tmpl[i] | 0x5a5a;
+	keep = b.frame;
+	b.frame = other;
+	CHECK_EQ(epd_engine_tick(a.e, a.frame), 1);
+	CHECK_EQ(epd_engine_tick(b.e, b.frame), 1);
+	for (i = 0; i < H; i++) {
+		size_t at = epd_data_start(&fixture_timing) + i * epd_lt(&fixture_timing);
+
+		CHECK_MEM(b.frame + at, a.frame + at, W / 8 * sizeof(u32));
+	}
+	b.frame = keep;
+	free(other);
+	rig_free(&a);
+	rig_free(&b);
+}
+
 TEST(engine_partial_update_drives_changed_pixels_only)
 {
 	struct rig r;
