@@ -45,6 +45,7 @@ void epd_row_luts_neon(const u8 *state, const u8 *owner, u32 *out, u32 npix, con
 void epd_row_neon(const u8 *state, const u8 *owner, const u8 *const *cur, u32 *out, u32 npix, bool swap);
 void epd_rgba_to_grey_neon(const u8 *src, size_t sstride, u8 *dst, size_t dstride, u32 w, u32 h, u8 mask, bool ggg,
 			   bool bgr);
+bool epd_grey_diff_row_neon(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *gamma, u32 *first, u32 *last);
 void epd_regal_aa_mark_neon(const u8 *levels, size_t stride, u32 w, u32 h, u8 *mark, int shift);
 void epd_threshold16_neon(u8 *buf, u32 w, const u8 *t16);
 

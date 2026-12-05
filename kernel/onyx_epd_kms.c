@@ -36,6 +36,10 @@ static bool fast_dither;
 module_param(fast_dither, bool, 0644);
 MODULE_PARM_DESC(fast_dither, "dither the fast frames of Normal/Regal/Night animations, as before, instead of plain black and white");
 
+static bool grey_diff = true;
+module_param(grey_diff, bool, 0644);
+MODULE_PARM_DESC(grey_diff, "find what a frame changes while converting it, in grey, instead of against a copy of the last RGBA frame");
+
 static bool burst_a2;
 module_param(burst_a2, bool, 0644);
 MODULE_PARM_DESC(burst_a2, "Normal/Regal/Night: draw animations with fast A2 frames and a redraw after, as before, instead of jumps with the mode's waveform");
@@ -161,8 +165,9 @@ static void epd_plane_atomic_update(struct drm_plane *plane, struct drm_atomic_s
 	struct onyx_plane_state *s = to_onyx_plane_state(ps);
 	struct drm_framebuffer *fb = ps->fb;
 	enum epd_sleep_action sf;
-	bool turning_on;
+	bool turning_on, grey;
 	const u8 *vaddr, *fast;
+	size_t len;
 	int idx;
 
 	if (!fb || !ps->visible || drm_gem_fb_begin_cpu_access(fb, DMA_FROM_DEVICE))
@@ -182,13 +187,17 @@ static void epd_plane_atomic_update(struct drm_plane *plane, struct drm_atomic_s
 		vaddr = fast;
 		p->ui_cached++;
 	}
+	len = fb->obj[0]->size - fb->offsets[0];
+	grey = READ_ONCE(grey_diff) && fb->pitches[0] >= EPD_W * 4 && (size_t)fb->pitches[0] * EPD_H <= len;
 	if (sf == EPD_SLEEP_FULL) {
 		struct epd_request r;
 
 		epd_ui_gc_request(&r, EPD_W, EPD_H);
 		epd_submit(p, &r, 1, vaddr, fb->pitches[0], epd_fb_bgr(fb));
-		if (p->ui_ok && fb->format->cpp[0] == 4)
-			epd_ui_seed(&p->ui, vaddr, fb->pitches[0], fb->obj[0]->size - fb->offsets[0], epd_now_ms());
+		if (p->ui_ok && fb->format->cpp[0] == 4 && grey)
+			epd_ui_seed_grey(&p->ui, epd_now_ms());
+		else if (p->ui_ok && fb->format->cpp[0] == 4)
+			epd_ui_seed(&p->ui, vaddr, fb->pitches[0], len, epd_now_ms());
 	} else if (s->updates) {
 		const struct onyx_epdc_upd *u = s->updates->data;
 		size_t i, n = min_t(size_t, s->updates->length / sizeof(*u), 8);
@@ -207,9 +216,13 @@ static void epd_plane_atomic_update(struct drm_plane *plane, struct drm_atomic_s
 		p->ui_cfg.settle_full = READ_ONCE(epd_param_settle_full);
 		p->ui_cfg.fast_dither = READ_ONCE(fast_dither);
 		p->ui_cfg.burst_a2 = READ_ONCE(burst_a2);
-		n = fb->format->cpp[0] != 4 ? 0 :
-			epd_ui_frame(&p->ui, &p->ui_cfg, vaddr, fb->pitches[0],
-				     fb->obj[0]->size - fb->offsets[0], epd_now_ms(), r, &cut);
+		if (fb->format->cpp[0] != 4)
+			n = 0;
+		else if (grey)
+			n = epd_ui_frame_grey(&p->ui, &p->ui_cfg, vaddr, fb->pitches[0], len, p->pl.in, EPD_W,
+					      epd_fb_bgr(fb), p->lut, epd_now_ms(), r, &cut);
+		else
+			n = epd_ui_frame(&p->ui, &p->ui_cfg, vaddr, fb->pitches[0], len, epd_now_ms(), r, &cut);
 
 		p->ui_us_last = div_u64(ktime_get_ns() - t0, 1000);
 		p->ui_us_max = max(p->ui_us_max, p->ui_us_last);
@@ -222,7 +235,10 @@ static void epd_plane_atomic_update(struct drm_plane *plane, struct drm_atomic_s
 				epd_set_cut(p, cut);
 				mutex_unlock(&p->lock);
 			}
-			epd_submit(p, r, n, vaddr, fb->pitches[0], epd_fb_bgr(fb));
+			if (grey)
+				epd_submit_drawn(p, r, n);
+			else
+				epd_submit(p, r, n, vaddr, fb->pitches[0], epd_fb_bgr(fb));
 			mod_delayed_work(system_unbound_wq, &p->ui_work, 0);
 		}
 	} else {

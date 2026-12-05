@@ -181,6 +181,7 @@ int epd_out_thread(void *data);
 const u8 *epd_fb_cached(struct onyx_epd *p, struct drm_framebuffer *fb);
 void epd_fbmap_free(void *data);
 void epd_submit(struct onyx_epd *p, const struct epd_request *r, int n, const u8 *rgba, u32 pitch, bool bgr);
+void epd_submit_drawn(struct onyx_epd *p, const struct epd_request *r, int n);
 void epd_submit_grey(struct onyx_epd *p, const struct epd_request *r, const u8 *grey);
 void epd_start(struct onyx_epd *p);
 void epd_request(struct onyx_epd *p, const struct onyx_epdc_upd *u, const u8 *rgba, u32 pitch, bool bgr);

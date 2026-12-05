@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "epd_convert.h"
 #include "epd_ui.h"
 #include "test.h"
 
@@ -1444,4 +1445,198 @@ TEST(ui_entering_night_refreshes_with_gc16)
 	EXPECT_REQ(&r, 0, 0, W, H, 2, 0x1000, 1);
 	CHECK_EQ(r.cut, 0);
 	epd_ui_release(&r.ui);
+}
+
+/*
+ * The grey diff against the RGBA one: two policies see the same grey frames, one through epd_ui_frame() and a
+ * conversion of what it returns, one through epd_ui_frame_grey(). They must ask for the same updates.
+ */
+#define TW	76
+#define TH	12
+#define TPITCH	(TW * 4 + 8)
+#define TLEN	(TPITCH * TH)
+
+struct twin {
+	struct epd_ui ui[2];
+	struct epd_ui_cfg cfg;
+	u8 fb[TLEN];
+	u8 grey[2][TW * TH], want[TW * TH];
+	struct epd_request req[2][EPD_UI_MAX_RECTS];
+	const u8 *gamma;
+	bool bgr;
+};
+
+static void twin_px(struct twin *t, u32 x, u32 y, u8 g)
+{
+	memset(t->fb + y * TPITCH + 4 * x, g, 3);
+}
+
+static void twin_draw(struct twin *t, unsigned int *seed)
+{
+	u32 n = test_rand(seed) % 4, x, y, i;
+
+	for (i = 0; i < n; i++) {
+		u32 x0 = test_rand(seed) % TW, y0 = test_rand(seed) % TH;
+		u32 w = 1 + test_rand(seed) % (test_rand(seed) & 1 ? 3 : TW), h = 1 + test_rand(seed) % 3;
+		u8 g = (u8)test_rand(seed);
+
+		for (y = y0; y < y0 + h && y < TH; y++)
+			for (x = x0; x < x0 + w && x < TW; x++)
+				twin_px(t, x, y, test_rand(seed) % 5 ? g : (u8)test_rand(seed));
+	}
+}
+
+static void twin_convert(struct twin *t, int k, const struct epd_request *r, int n)
+{
+	int i;
+
+	for (i = 0; i < n; i++)
+		epd_convert_update(t->fb, TPITCH, t->grey[k], TW, r[i].left, r[i].top, r[i].width, r[i].height,
+				   false, t->bgr, t->gamma);
+}
+
+static bool twin_same(const struct twin *t, int n0, int n1)
+{
+	int i;
+
+	if (n0 != n1)
+		return false;
+	for (i = 0; i < n0; i++) {
+		const struct epd_request *a = &t->req[0][i], *b = &t->req[1][i];
+
+		if (a->top != b->top || a->left != b->left || a->width != b->width || a->height != b->height ||
+		    a->mode != b->mode || a->update_mode != b->update_mode || a->marker != b->marker ||
+		    a->flags != b->flags || a->once != b->once || a->no_clean != b->no_clean || a->jump != b->jump)
+			return false;
+	}
+	return true;
+}
+
+static bool twin_frame(struct twin *t, u64 now)
+{
+	int cut[2] = { 77, 77 }, n0, n1;
+
+	n0 = epd_ui_frame(&t->ui[0], &t->cfg, t->fb, TPITCH, TLEN, now, t->req[0], &cut[0]);
+	twin_convert(t, 0, t->req[0], n0);
+	n1 = epd_ui_frame_grey(&t->ui[1], &t->cfg, t->fb, TPITCH, TLEN, t->grey[1], TW, t->bgr, t->gamma, now,
+			       t->req[1], &cut[1]);
+	epd_convert_update(t->fb, TPITCH, t->want, TW, 0, 0, TW, TH, false, t->bgr, t->gamma);
+	return twin_same(t, n0, n1) && cut[0] == cut[1] && !memcmp(t->grey[1], t->want, sizeof(t->want)) &&
+	       !memcmp(t->grey[0], t->want, sizeof(t->want));
+}
+
+TEST(ui_grey_diff_asks_for_the_same_updates_as_the_rgba_diff)
+{
+	static u8 lut[256];
+	unsigned int seed = 31;
+	int run, i, k;
+
+	for (i = 0; i < 256; i++)
+		lut[i] = (u8)(255 - i);
+	for (run = 0; run < 60; run++) {
+		static struct twin t;
+		struct epd_request all;
+		u64 now = 1000, wait[2];
+		bool ok = true;
+		int step;
+
+		memset(&t, 0, sizeof(t));
+		t.gamma = run % 3 == 2 ? lut : NULL;
+		t.bgr = run & 1;
+		memset(t.fb, 0xff, sizeof(t.fb));
+		t.cfg = (struct epd_ui_cfg){ .mode = (int)(test_rand(&seed) % EPD_UI_NMODES),
+					     .gc_interval = test_rand(&seed) % 2 ? 3 : 0,
+					     .big_pct = test_rand(&seed) % 2 ? 50 : 0, .a2cut = 3,
+					     .burst_a2 = test_rand(&seed) % 4 == 0 };
+		for (k = 0; k < 2; k++)
+			CHECK_EQ(epd_ui_init(&t.ui[k], TW, TH), 0);
+		epd_ui_gc_request(&all, TW, TH);
+		for (step = 0; ok && step < 200; step++) {
+			u32 op = test_rand(&seed) % 16;
+			int n[2] = { 0, 0 };
+
+			now += test_rand(&seed) % 3 ? test_rand(&seed) % 40 : test_rand(&seed) % 700;
+			if (op < 9) {
+				twin_draw(&t, &seed);
+				ok = twin_frame(&t, now);
+			} else if (op < 13) {
+				enum epd_ui_step st = epd_ui_step(&t.ui[0], &t.cfg, now, t.req[0], &n[0], &wait[0]);
+
+				ok = epd_ui_step(&t.ui[1], &t.cfg, now, t.req[1], &n[1], &wait[1]) == st &&
+				     twin_same(&t, n[0], n[1]) && (st != EPD_UI_WAIT || wait[0] == wait[1]);
+				for (k = 0; k < 2 && st == EPD_UI_SEND; k++)
+					twin_convert(&t, k, t.req[k], n[k]);
+			} else if (op == 13) {
+				ok = epd_ui_flash(&t.ui[0], now) == epd_ui_flash(&t.ui[1], now);
+			} else if (op == 14) {
+				epd_ui_invalidate(&t.ui[0]);
+				epd_ui_invalidate(&t.ui[1]);
+				t.cfg.mode = (int)(test_rand(&seed) % EPD_UI_NMODES);
+			} else {
+				twin_convert(&t, 0, &all, 1);
+				twin_convert(&t, 1, &all, 1);
+				CHECK_EQ(epd_ui_seed(&t.ui[0], t.fb, TPITCH, TLEN, now), 0);
+				epd_ui_seed_grey(&t.ui[1], now);
+			}
+		}
+		if (!ok)
+			test_fail(__FILE__, __LINE__, "run %d: the two diffs disagree at step %d", run, step);
+		for (k = 0; k < 2; k++)
+			epd_ui_release(&t.ui[k]);
+		if (!ok)
+			break;
+	}
+}
+
+TEST(ui_grey_diff_ignores_a_change_of_colour_that_keeps_the_grey)
+{
+	static struct twin t;
+	int cut;
+
+	memset(&t, 0, sizeof(t));
+	memset(t.fb, 0x80, sizeof(t.fb));
+	t.cfg = (struct epd_ui_cfg){ .mode = EPD_UI_NORMAL, .a2cut = 3 };
+	CHECK_EQ(epd_ui_init(&t.ui[0], TW, TH), 0);
+	CHECK_EQ(epd_ui_init(&t.ui[1], TW, TH), 0);
+	CHECK(twin_frame(&t, 0));
+	/* 77 * 28 = 28 * 77: red up, blue down, the same grey */
+	t.fb[5 * TPITCH + 4 * 9] += 28;
+	t.fb[5 * TPITCH + 4 * 9 + 2] -= 77;
+	CHECK_EQ(epd_ui_frame(&t.ui[0], &t.cfg, t.fb, TPITCH, TLEN, 1000, t.req[0], &cut), 1);
+	CHECK_EQ(epd_ui_frame_grey(&t.ui[1], &t.cfg, t.fb, TPITCH, TLEN, t.grey[1], TW, false, NULL, 1000,
+				   t.req[1], &cut), 0);
+	/* green changes it */
+	t.fb[5 * TPITCH + 4 * 9 + 1] += 2;
+	CHECK_EQ(epd_ui_frame_grey(&t.ui[1], &t.cfg, t.fb, TPITCH, TLEN, t.grey[1], TW, false, NULL, 2000,
+				   t.req[1], &cut), 1);
+	CHECK_EQ(t.req[1][0].left, 8);
+	CHECK_EQ(t.req[1][0].top, 5);
+	CHECK_EQ(t.req[1][0].height, 1);
+	epd_ui_release(&t.ui[0]);
+	epd_ui_release(&t.ui[1]);
+}
+
+TEST(ui_changing_the_kind_of_diff_redraws_everything_once)
+{
+	static struct twin t;
+	int cut;
+
+	memset(&t, 0, sizeof(t));
+	memset(t.fb, 0x40, sizeof(t.fb));
+	t.cfg = (struct epd_ui_cfg){ .mode = EPD_UI_SPEED, .a2cut = 3 };
+	CHECK_EQ(epd_ui_init(&t.ui[0], TW, TH), 0);
+	CHECK_EQ(epd_ui_frame(&t.ui[0], &t.cfg, t.fb, TPITCH, TLEN, 0, t.req[0], &cut), 1);
+	CHECK_EQ(epd_ui_frame(&t.ui[0], &t.cfg, t.fb, TPITCH, TLEN, 1000, t.req[0], &cut), 0);
+	/* the grey plane was never filled: nothing in it can be trusted */
+	memset(t.grey[0], 0x40, sizeof(t.grey[0]));
+	CHECK_EQ(epd_ui_frame_grey(&t.ui[0], &t.cfg, t.fb, TPITCH, TLEN, t.grey[0], TW, false, NULL, 2000,
+				   t.req[0], &cut), 1);
+	CHECK_EQ(t.req[0][0].width, TW);
+	CHECK_EQ(t.req[0][0].height, TH);
+	CHECK_EQ(epd_ui_frame_grey(&t.ui[0], &t.cfg, t.fb, TPITCH, TLEN, t.grey[0], TW, false, NULL, 3000,
+				   t.req[0], &cut), 0);
+	CHECK_EQ(epd_ui_frame(&t.ui[0], &t.cfg, t.fb, TPITCH, TLEN, 4000, t.req[0], &cut), 1);
+	CHECK_EQ(t.req[0][0].width, TW);
+	CHECK_EQ(t.req[0][0].height, TH);
+	epd_ui_release(&t.ui[0]);
 }

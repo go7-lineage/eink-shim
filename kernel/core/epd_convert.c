@@ -20,6 +20,33 @@ void epd_rgba_to_grey_scalar(const u8 *src, size_t sstride, u8 *dst, size_t dstr
 		}
 }
 
+/*
+ * One row to grey, as epd_rgba_to_grey_scalar() and epd_gamma() make it, stored where it differs from the
+ * row it replaces. Returns whether any pixel did, and the first and the last.
+ */
+bool epd_grey_diff_row(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *gamma, u32 *first, u32 *last)
+{
+	const u32 k0 = bgr ? 28 : 77, k2 = bgr ? 77 : 28;
+	bool any = false;
+	u32 x;
+
+	for (x = 0; x < w; x++) {
+		const u8 *p = src + 4 * x;
+		u8 g = (u8)((k0 * p[0] + 151 * p[1] + k2 * p[2]) >> 8);
+
+		if (gamma)
+			g = gamma[g];
+		if (g == grey[x])
+			continue;
+		grey[x] = g;
+		if (!any)
+			*first = x;
+		*last = x;
+		any = true;
+	}
+	return any;
+}
+
 /* onyx_gamma_correction */
 void epd_gamma(u8 *buf, size_t stride, u32 w, u32 h, const u8 *lut, u8 mask)
 {

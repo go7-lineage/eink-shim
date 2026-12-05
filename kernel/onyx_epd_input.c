@@ -165,9 +165,17 @@ void epd_submit(struct onyx_epd *p, const struct epd_request *r, int n, const u8
 	epd_push(p, r, n);
 }
 
+/* the grey plane already holds the frame where the updates are */
+void epd_submit_drawn(struct onyx_epd *p, const struct epd_request *r, int n)
+{
+	epd_push(p, r, min(n, EPD_UI_MAX_RECTS));
+}
+
 void epd_submit_grey(struct onyx_epd *p, const struct epd_request *r, const u8 *grey)
 {
 	epd_convert_grey8(grey, EPD_W, p->pl.in, EPD_W, r->left, r->top, r->width, r->height, p->lut);
+	if (p->ui_ok)
+		epd_ui_invalidate(&p->ui);
 	epd_push(p, r, 1);
 }
 

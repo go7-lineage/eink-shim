@@ -468,6 +468,69 @@ void epd_rgba_to_grey_neon(const u8 *src, size_t sstride, u8 *dst, size_t dstrid
 	}
 }
 
+bool epd_grey_diff_row_neon(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *gamma, u32 *first, u32 *last)
+{
+	const u8 c0 = bgr ? 28 : 77, c2 = bgr ? 77 : 28;
+	const uint8x8_t k0 = vdup_n_u8(c0), kg = vdup_n_u8(151), k2 = vdup_n_u8(c2);
+	const uint8x16_t k64 = vdupq_n_u8(64);
+	uint8x16x4_t t[4];
+	u32 x, a = ~0u, z = 0;
+
+	if (gamma) {
+		t[0] = vld1q_u8_x4(gamma);
+		t[1] = vld1q_u8_x4(gamma + 64);
+		t[2] = vld1q_u8_x4(gamma + 128);
+		t[3] = vld1q_u8_x4(gamma + 192);
+	}
+	for (x = 0; x + 16 <= w; x += 16) {
+		const uint8x16x4_t p = vld4q_u8(src + 4 * x);
+		uint16x8_t lo = vmull_u8(vget_low_u8(p.val[0]), k0);
+		uint16x8_t hi = vmull_u8(vget_high_u8(p.val[0]), k0);
+		uint8x16_t g;
+		u64 bits;
+
+		lo = vmlal_u8(lo, vget_low_u8(p.val[1]), kg);
+		hi = vmlal_u8(hi, vget_high_u8(p.val[1]), kg);
+		lo = vmlal_u8(lo, vget_low_u8(p.val[2]), k2);
+		hi = vmlal_u8(hi, vget_high_u8(p.val[2]), k2);
+		g = vcombine_u8(vshrn_n_u16(lo, 8), vshrn_n_u16(hi, 8));
+		if (gamma) {
+			uint8x16_t i = g;
+
+			g = vqtbl4q_u8(t[0], i);
+			i = vsubq_u8(i, k64);
+			g = vqtbx4q_u8(g, t[1], i);
+			i = vsubq_u8(i, k64);
+			g = vqtbx4q_u8(g, t[2], i);
+			i = vsubq_u8(i, k64);
+			g = vqtbx4q_u8(g, t[3], i);
+		}
+		bits = lanes(vmvnq_u8(vceqq_u8(g, vld1q_u8(grey + x))));
+		if (!bits)
+			continue;
+		vst1q_u8(grey + x, g);
+		if (a == ~0u)
+			a = x + (u32)__builtin_ctzll(bits) / 4;
+		z = x + 15 - (u32)__builtin_clzll(bits) / 4;
+	}
+	for (; x < w; x++) {
+		const u8 *q = src + 4 * x;
+		u8 g = (u8)((c0 * q[0] + 151 * q[1] + c2 * q[2]) >> 8);
+
+		if (gamma)
+			g = gamma[g];
+		if (g == grey[x])
+			continue;
+		grey[x] = g;
+		if (a == ~0u)
+			a = x;
+		z = x;
+	}
+	*first = a;
+	*last = z;
+	return a != ~0u;
+}
+
 static __always_inline uint8x16_t load_pad(const u8 *p, u32 n, u8 fill)
 {
 	u8 t[16];

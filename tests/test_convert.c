@@ -843,6 +843,60 @@ TEST(neon_regal_marking_rows_match_the_engine_rules)
 	}
 }
 
+TEST(neon_grey_diff_row_matches_scalar)
+{
+	static u8 src[4 * KN], grey[2][KN], lut[256];
+	unsigned int seed = 10;
+	u32 i, k, n;
+
+	rand_bytes(lut, 256, &seed);
+	for (k = 0; k < 2000; k++) {
+		const u8 *gamma = k % 3 ? NULL : lut;
+		bool bgr = k & 1, a, b;
+		u32 fa = 99, la = 99, fb = 99, lb = 99;
+
+		rand_bytes(src, sizeof(src), &seed);
+		n = 1 + test_rand(&seed) % KN;
+		rand_bytes(grey[0], KN, &seed);
+		if (k % 4) {
+			/* mostly the row it had, with a few pixels changed */
+			epd_rgba_to_grey_scalar(src, 4 * KN, grey[0], KN, n, 1, 0xff, false, bgr);
+			if (gamma)
+				epd_gamma(grey[0], KN, n, 1, gamma, 0xff);
+			for (i = test_rand(&seed) % 4; i > 0; i--)
+				grey[0][test_rand(&seed) % n] ^= 0x10;
+		}
+		memcpy(grey[1], grey[0], KN);
+		a = epd_grey_diff_row(src, grey[0], n, bgr, gamma, &fa, &la);
+		b = epd_grey_diff_row_neon(src, grey[1], n, bgr, gamma, &fb, &lb);
+		CHECK_EQ(b, a);
+		CHECK_MEM(grey[1], grey[0], KN);
+		if (a) {
+			CHECK_EQ(fb, fa);
+			CHECK_EQ(lb, la);
+		}
+	}
+}
+
+TEST(grey_diff_row_converts_like_the_update_conversion)
+{
+	static u8 src[4 * KN], a[KN], b[KN], lut[256];
+	unsigned int seed = 12;
+	u32 first, last, k;
+
+	rand_bytes(lut, 256, &seed);
+	for (k = 0; k < 8; k++) {
+		const u8 *gamma = k & 2 ? lut : NULL;
+
+		rand_bytes(src, sizeof(src), &seed);
+		memset(a, 0, KN);
+		memset(b, 0, KN);
+		epd_convert_update(src, 4 * KN, a, KN, 0, 0, KN, 1, false, k & 1, gamma);
+		(void)epd_grey_diff_row(src, b, KN, k & 1, gamma, &first, &last);
+		CHECK_MEM(b, a, KN);
+	}
+}
+
 TEST(neon_target_row_matches_the_table)
 {
 	static u8 src[KN], a[KN], b[KN], t[16];

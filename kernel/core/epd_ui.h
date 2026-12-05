@@ -25,8 +25,9 @@ struct epd_ui_span {
 
 struct epd_ui {
 	u32 w, h;
-	u64 *shadow;
+	u64 *shadow;		/* the last RGBA frame, allocated when first needed */
 	bool valid;
+	bool grey;		/* valid is about the caller's grey plane, not the shadow */
 	struct epd_ui_span *rows;
 	struct epd_ui_span *burst;
 	struct epd_ui_span *transient;
@@ -58,6 +59,10 @@ const char *epd_ui_mode_name(int mode);
 bool epd_ui_mode_inverted(int mode);
 int epd_ui_frame(struct epd_ui *u, const struct epd_ui_cfg *cfg, const u8 *rgba, u32 pitch, size_t len,
 		 u64 now, struct epd_request *out, int *cut);
+int epd_ui_frame_grey(struct epd_ui *u, const struct epd_ui_cfg *cfg, const u8 *rgba, u32 pitch, size_t len,
+		      u8 *grey, size_t grey_stride, bool bgr, const u8 *gamma, u64 now, struct epd_request *out,
+		      int *cut);
+void epd_ui_seed_grey(struct epd_ui *u, u64 now);
 enum epd_ui_step epd_ui_step(struct epd_ui *u, const struct epd_ui_cfg *cfg, u64 now, struct epd_request *out, int *n,
 			     u64 *wait);
 void epd_ui_gc_request(struct epd_request *out, u32 w, u32 h);
