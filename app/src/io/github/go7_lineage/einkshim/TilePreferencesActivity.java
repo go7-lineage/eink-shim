@@ -11,8 +11,14 @@ public class TilePreferencesActivity extends Activity {
         super.onCreate(state);
         ComponentName tile = getIntent().getParcelableExtra(Intent.EXTRA_COMPONENT_NAME,
                 ComponentName.class);
-        boolean mode = tile != null && ModeTile.class.getName().equals(tile.getClassName());
-        startActivity(new Intent(this, mode ? ModeActivity.class : SettingsActivity.class));
+        String name = tile != null ? tile.getClassName() : "";
+        Class<?> page = SettingsActivity.class;
+        if (ModeTile.class.getName().equals(name)) {
+            page = ModeActivity.class;
+        } else if (GammaTile.class.getName().equals(name)) {
+            page = GammaActivity.class;
+        }
+        startActivity(new Intent(this, page));
         finish();
     }
 }
