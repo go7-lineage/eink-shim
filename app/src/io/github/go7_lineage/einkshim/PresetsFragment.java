@@ -28,6 +28,8 @@ public class PresetsFragment extends SettingsBasePreferenceFragment
             add(((String) value).trim());
             return false;
         });
+        Tiles.addLink(findPreference("footer"), PresetTile.class, R.string.preset_tile_label,
+                R.drawable.ic_preset);
     }
 
     @Override

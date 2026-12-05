@@ -17,6 +17,8 @@ public class TilePreferencesActivity extends Activity {
             page = ModeActivity.class;
         } else if (GammaTile.class.getName().equals(name)) {
             page = GammaActivity.class;
+        } else if (PresetTile.class.getName().equals(name)) {
+            page = PresetsActivity.class;
         }
         startActivity(new Intent(this, page));
         finish();
