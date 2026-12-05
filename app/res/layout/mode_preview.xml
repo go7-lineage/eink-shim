@@ -18,38 +18,12 @@
             android:orientation="vertical"
             android:paddingBottom="16dp">
 
-            <ImageView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:contentDescription="@string/preview_union_station_title"
-                android:scaleType="center"
-                android:src="@drawable/gamma_preview_union_station" />
-
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center"
                 android:paddingHorizontal="24dp"
-                android:paddingTop="8dp"
-                android:text="@string/preview_union_station_title"
-                android:textAppearance="?android:attr/textAppearanceListItemSecondary"
-                android:textColor="?android:attr/textColorSecondary" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:paddingHorizontal="24dp"
-                android:text="@string/preview_union_station_credit"
-                android:textAppearance="?android:attr/textAppearanceListItemSecondary"
-                android:textColor="?android:attr/textColorSecondary" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
-                android:paddingHorizontal="24dp"
-                android:paddingTop="24dp"
+                android:paddingTop="16dp"
                 android:text="@string/preview_alice_chapter"
                 android:textAppearance="?android:attr/textAppearanceListItem"
                 android:textStyle="bold" />
@@ -57,19 +31,26 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center"
+                android:lineSpacingMultiplier="1.2"
                 android:paddingHorizontal="24dp"
-                android:text="@string/preview_alice_text_credit"
-                android:textAppearance="?android:attr/textAppearanceListItemSecondary"
-                android:textColor="?android:attr/textColorSecondary" />
+                android:paddingTop="16dp"
+                android:text="@string/preview_alice_text_1"
+                android:textAppearance="?android:attr/textAppearanceListItem" />
+
+            <ImageView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:contentDescription="@string/preview_alice_rabbit"
+                android:paddingVertical="16dp"
+                android:scaleType="center"
+                android:src="@drawable/mode_preview_rabbit" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:lineSpacingMultiplier="1.2"
                 android:paddingHorizontal="24dp"
-                android:paddingTop="16dp"
-                android:text="@string/preview_alice_text"
+                android:text="@string/preview_alice_text_2"
                 android:textAppearance="?android:attr/textAppearanceListItem" />
         </LinearLayout>
     </ScrollView>
