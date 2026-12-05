@@ -29,7 +29,7 @@
                 android:value="-15" />
             <meta-data
                 android:name="com.android.settings.icon"
-                android:resource="@drawable/ic_eink_mode" />
+                android:resource="@drawable/ic_eink_homepage" />
             <meta-data
                 android:name="com.android.settings.icon_color_scheme"
                 android:value="grey" />
