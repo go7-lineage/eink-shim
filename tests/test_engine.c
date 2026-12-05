@@ -251,6 +251,36 @@ TEST(engine_tick_keeps_control_bits_and_blanks_idle_pixels)
 	rig_free(&r);
 }
 
+TEST(engine_swap_packs_the_data_bytes_swapped)
+{
+	size_t n = epd_frame_words(&fixture_timing), i;
+	struct rig a, b;
+	int k;
+
+	rig_init(&a);
+	rig_init(&b);
+	epd_engine_set_swap(b.e, true);
+	pattern(&a, 3);
+	pattern(&b, 3);
+	CHECK_EQ(submit(&a, 3, 1, 40, 4, GC16, true, 1), 0);
+	CHECK_EQ(submit(&b, 3, 1, 40, 4, GC16, true, 1), 0);
+	for (k = 0; k < 3; k++) {
+		bool differ = false;
+
+		CHECK_EQ(epd_engine_tick(a.e, a.frame), 1);
+		CHECK_EQ(epd_engine_tick(b.e, b.frame), 1);
+		for (i = 0; i < n; i++) {
+			u32 w = a.frame[i];
+
+			CHECK_EQ(b.frame[i], (w & 0xffff0000u) | (w & 0xff) << 8 | (w >> 8 & 0xff));
+			differ |= b.frame[i] != w;
+		}
+		CHECK(differ);
+	}
+	rig_free(&a);
+	rig_free(&b);
+}
+
 TEST(engine_partial_update_drives_changed_pixels_only)
 {
 	struct rig r;

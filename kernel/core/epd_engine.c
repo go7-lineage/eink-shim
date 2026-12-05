@@ -52,6 +52,7 @@ struct epd_engine {
 	bool aa_all;
 	bool gu_aa;
 	bool defer_a2;
+	bool swap;
 	struct epd_table **halo;
 	struct epd_lut lut[EPD_NLUTS];
 	u32 seq, req_seq;
@@ -773,9 +774,9 @@ static void clear_words(u32 *row, u32 from, u32 to)
 		row[from] &= ~0xffffu;
 }
 
-void epd_row_scalar(const u8 *state, const u8 *owner, const u8 *const *cur, u32 *out, u32 npix)
+void epd_row_scalar(const u8 *state, const u8 *owner, const u8 *const *cur, u32 *out, u32 npix, bool swap)
 {
-	epd_row_pack(state, owner, cur, out, npix);
+	epd_row_pack(state, owner, cur, out, npix, swap);
 }
 
 #ifdef EPD_NEON
@@ -825,7 +826,7 @@ int epd_engine_tick(struct epd_engine *e, u32 *buf)
 			continue;
 		}
 		clear_words(row, 0, x0 / 8);
-		epd_row(e->state + p + x0, e->owner + p + x0, cur, row + x0 / 8, x1 - x0);
+		epd_row(e->state + p + x0, e->owner + p + x0, cur, row + x0 / 8, x1 - x0, e->swap);
 		clear_words(row, x1 / 8, e->w / 8u);
 		if ((y & 63) == 63) {
 			epd_simd_end();
@@ -958,6 +959,11 @@ void epd_engine_set_gu_aa(struct epd_engine *e, bool on)
 void epd_engine_set_defer_a2(struct epd_engine *e, bool on)
 {
 	e->defer_a2 = on;
+}
+
+void epd_engine_set_swap(struct epd_engine *e, bool on)
+{
+	e->swap = on;
 }
 
 int epd_engine_get_cut(const struct epd_engine *e)

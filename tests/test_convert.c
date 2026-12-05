@@ -534,6 +534,7 @@ TEST(neon_row_matches_scalar)
 	const u8 *cur[EPD_IDLE + 1];
 	u32 a[20], b[20], npix, i, k;
 	unsigned int seed = 77;
+	bool swap;
 
 	for (i = 0; i < 4; i++)
 		for (k = 0; k < 256; k++)
@@ -553,8 +554,9 @@ TEST(neon_row_matches_scalar)
 		npix = 8 * (1 + test_rand(&seed) % 20);
 		for (i = 0; i < 20; i++)
 			a[i] = b[i] = 0xabcd0000u | (test_rand(&seed) & 0xffff);
-		epd_row_scalar(state, owner, cur, a, npix);
-		epd_row_neon(state, owner, cur, b, npix);
+		swap = k & 1;
+		epd_row_scalar(state, owner, cur, a, npix, swap);
+		epd_row_neon(state, owner, cur, b, npix, swap);
 		CHECK_MEM(b, a, sizeof(a));
 	}
 }

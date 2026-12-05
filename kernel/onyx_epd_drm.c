@@ -30,6 +30,10 @@ static char *waveform = "eink_waveform.wbf";
 module_param(waveform, charp, 0444);
 MODULE_PARM_DESC(waveform, "waveform file");
 
+static bool tick_swap = true;
+module_param(tick_swap, bool, 0644);
+MODULE_PARM_DESC(tick_swap, "swap_rg: swap the data bytes while packing a frame instead of while copying it out");
+
 #define EPD_SLEEP_IMAGE	"eink_sleep.gray"
 #define EPD_POWEROFF_IMAGE	"eink_poweroff.gray"
 
@@ -66,7 +70,7 @@ static int epd_thread(void *data)
 	struct onyx_epd *p = data;
 
 	while (!kthread_should_stop()) {
-		bool busy, was_busy;
+		bool busy, was_busy, swap, in_tick;
 		u64 t0;
 		int ret;
 
@@ -93,6 +97,9 @@ static int epd_thread(void *data)
 				wake_up(&p->out_wq);
 			}
 			epd_power_up(p);
+			swap = READ_ONCE(epd_param_swap_rg);
+			in_tick = swap && READ_ONCE(tick_swap);
+			epd_engine_set_swap(p->eng, in_tick);
 			t0 = ktime_get_ns();
 			ret = epd_engine_tick(p->eng, p->frame);
 			epd_stat(&p->st_tick, t0);
@@ -102,7 +109,7 @@ static int epd_thread(void *data)
 				p->kick = true;
 			mutex_unlock(&p->lock);
 			if (ret == 1)
-				epd_queue_frame(p);
+				epd_queue_frame(p, swap && !in_tick);
 			mutex_lock(&p->lock);
 		}
 		if (!busy)

@@ -170,7 +170,7 @@ void epd_link_off(struct onyx_epd *p);
 void epd_link_off_work(struct work_struct *w);
 void epd_link_hint(struct onyx_epd *p);
 bool epd_out_idle(struct onyx_epd *p);
-void epd_queue_frame(struct onyx_epd *p);
+void epd_queue_frame(struct onyx_epd *p, bool swap);
 int epd_out_thread(void *data);
 
 const u8 *epd_fb_cached(struct onyx_epd *p, struct drm_framebuffer *fb);

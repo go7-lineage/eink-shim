@@ -106,15 +106,15 @@ static bool epd_out_can_queue(struct onyx_epd *p)
 	return ok || kthread_should_stop();
 }
 
-static void epd_copy_frame(struct onyx_epd *p, int f, const u32 *src)
+static void epd_copy_frame(struct onyx_epd *p, int f, const u32 *src, bool swap)
 {
 	u64 t0 = ktime_get_ns();
 
-	epd_frame_copy(&epd_timing_go7, src, p->buf_vaddr[f], p->buf[f]->pitch, epd_param_swap_rg);
+	epd_frame_copy(&epd_timing_go7, src, p->buf_vaddr[f], p->buf[f]->pitch, swap);
 	epd_stat(&p->st_copy, t0);
 }
 
-void epd_queue_frame(struct onyx_epd *p)
+void epd_queue_frame(struct onyx_epd *p, bool swap)
 {
 	int f;
 
@@ -126,7 +126,7 @@ void epd_queue_frame(struct onyx_epd *p)
 	spin_unlock(&p->out_lock);
 	if (WARN_ON_ONCE(f < 0))
 		return;
-	epd_copy_frame(p, f, p->frame);
+	epd_copy_frame(p, f, p->frame, swap);
 	spin_lock(&p->out_lock);
 	epd_ring_end_fill(&p->ring);
 	spin_unlock(&p->out_lock);
@@ -186,7 +186,7 @@ int epd_out_thread(void *data)
 			continue;
 		}
 		if (null) {
-			epd_copy_frame(p, c, p->tmpl);
+			epd_copy_frame(p, c, p->tmpl, false);
 		} else {
 			wake_up(&p->out_wq);
 			if (!READ_ONCE(p->link_primed) && READ_ONCE(p->link_on)) {

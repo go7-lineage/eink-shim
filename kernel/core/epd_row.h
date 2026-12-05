@@ -4,7 +4,8 @@
 
 #include "epd_port.h"
 
-static __always_inline void epd_row_pack(const u8 *state, const u8 *owner, const u8 *const *cur, u32 *out, u32 npix)
+static __always_inline void epd_row_pack(const u8 *state, const u8 *owner, const u8 *const *cur, u32 *out, u32 npix,
+					 bool swap)
 {
 	u32 x, k;
 
@@ -13,6 +14,8 @@ static __always_inline void epd_row_pack(const u8 *state, const u8 *owner, const
 
 		for (k = 0; k < 8; k++)
 			w |= (u32)cur[owner[x + k]][state[x + k]] << (14 - 2 * k);
+		if (swap)
+			w = (w & 0xff) << 8 | w >> 8;
 		out[x / 8] = (out[x / 8] & ~0xffffu) | w;
 	}
 }

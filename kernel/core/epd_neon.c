@@ -28,7 +28,7 @@ static __always_inline int uniform16(const u8 *owner, u8 o)
 	return vminvq_u8(vceqq_u8(vld1q_u8(owner), vdupq_n_u8(o))) == 0xff;
 }
 
-static __always_inline uint32x2_t pack16(uint8x16_t r)
+static __always_inline uint32x2_t pack16(uint8x16_t r, const bool swap)
 {
 	uint16x8_t l = vreinterpretq_u16_u8(r);
 	uint16x4_t l2;
@@ -37,12 +37,14 @@ static __always_inline uint32x2_t pack16(uint8x16_t r)
 	b = vmovn_u16(vorrq_u16(vshlq_n_u16(l, 2), vshrq_n_u16(l, 8)));	/* d(2k) << 2 | d(2k+1) */
 	l2 = vreinterpret_u16_u8(b);
 	l2 = vorr_u16(vshl_n_u16(l2, 4), vshr_n_u16(l2, 8));	/* 4 pixels per byte */
-	b = vrev16_u8(vmovn_u16(vcombine_u16(l2, l2)));		/* q0 << 8 | q1, .. */
+	b = vmovn_u16(vcombine_u16(l2, l2));			/* q1 << 8 | q0, .. */
+	if (!swap)
+		b = vrev16_u8(b);
 	return vget_low_u32(vmovl_u16(vreinterpret_u16_u8(b)));
 }
 
-void epd_row_neon(const u8 *state, const u8 *owner, const u8 *const *cur,
-		  u32 *out, u32 npix)
+static __always_inline void row_neon(const u8 *state, const u8 *owner, const u8 *const *cur,
+				     u32 *out, u32 npix, const bool swap)
 {
 	const u8 *zero = cur[EPD_IDLE];
 	const uint32x2_t ctl = vdup_n_u32(0xffff0000u);
@@ -55,7 +57,7 @@ void epd_row_neon(const u8 *state, const u8 *owner, const u8 *const *cur,
 		for (xe = x; xe + 16 <= npix && uniform16(owner + xe, o); xe += 16)
 			;
 		if (xe == x) {
-			epd_row_pack(state + x, owner + x, cur, out + x / 8, 16);
+			epd_row_pack(state + x, owner + x, cur, out + x / 8, 16, swap);
 			x += 16;
 			continue;
 		}
@@ -88,7 +90,7 @@ void epd_row_neon(const u8 *state, const u8 *owner, const u8 *const *cur,
 				q = vqtbx4q_u8(q, t3, u);
 				vst1q_u32(out + x / 8,
 					  vorrq_u32(vandq_u32(vld1q_u32(out + x / 8), vcombine_u32(ctl, ctl)),
-						    vcombine_u32(pack16(r), pack16(q))));
+						    vcombine_u32(pack16(r, swap), pack16(q, swap))));
 			}
 			for (; x < xe; x += 16) {
 				uint8x16_t s = vld1q_u8(state + x), r;
@@ -100,12 +102,21 @@ void epd_row_neon(const u8 *state, const u8 *owner, const u8 *const *cur,
 				r = vqtbx4q_u8(r, t2, s);
 				s = vsubq_u8(s, k64);
 				r = vqtbx4q_u8(r, t3, s);
-				vst1_u32(out + x / 8, vorr_u32(vand_u32(vld1_u32(out + x / 8), ctl), pack16(r)));
+				vst1_u32(out + x / 8,
+					 vorr_u32(vand_u32(vld1_u32(out + x / 8), ctl), pack16(r, swap)));
 			}
 		}
 	}
 	if (x < npix)
-		epd_row_pack(state + x, owner + x, cur, out + x / 8, npix - x);
+		epd_row_pack(state + x, owner + x, cur, out + x / 8, npix - x, swap);
+}
+
+void epd_row_neon(const u8 *state, const u8 *owner, const u8 *const *cur, u32 *out, u32 npix, bool swap)
+{
+	if (swap)
+		row_neon(state, owner, cur, out, npix, true);
+	else
+		row_neon(state, owner, cur, out, npix, false);
 }
 
 void epd_rgba_to_grey_neon(const u8 *src, size_t sstride, u8 *dst, size_t dstride,
