@@ -12,6 +12,7 @@
 #include <drm/drm_client.h>
 #include <drm/drm_drv.h>
 #include <drm/drm_fourcc.h>
+#include <drm/drm_gem.h>
 #include <drm/drm_print.h>
 
 #include "onyx_epd_drv.h"
@@ -24,9 +25,31 @@ static unsigned int frame_us;
 module_param(frame_us, uint, 0644);
 MODULE_PARM_DESC(frame_us, "time from one waveform frame to the next, 0 for the waveform's frame rate");
 
+static bool keep_mapped = true;
+module_param(keep_mapped, bool, 0644);
+MODULE_PARM_DESC(keep_mapped, "hold a handle on each output buffer, so that the DSI host keeps it mapped between frames");
+
 bool epd_param_swap_rg = true;
 module_param_named(swap_rg, epd_param_swap_rg, bool, 0644);
 MODULE_PARM_DESC(swap_rg, "swap the two data bytes per word");
+
+void epd_out_hold(struct onyx_epd *p, bool hold)
+{
+	int i;
+
+	if (hold == p->buf_held)
+		return;
+	for (i = 0; i < EPD_NBUF; i++) {
+		if (hold) {
+			if (drm_gem_handle_create(p->client.file, p->buf[i]->gem, &p->buf_handle[i]))
+				p->buf_handle[i] = 0;
+		} else if (p->buf_handle[i]) {
+			drm_gem_handle_delete(p->client.file, p->buf_handle[i]);
+			p->buf_handle[i] = 0;
+		}
+	}
+	p->buf_held = hold;
+}
 
 void epd_link_off(struct onyx_epd *p)
 {
@@ -173,6 +196,7 @@ int epd_out_thread(void *data)
 			epd_pace(p);
 		}
 
+		epd_out_hold(p, READ_ONCE(keep_mapped));
 		mutex_lock(&p->client.modeset_mutex);
 		drm_client_for_each_modeset(ms, &p->client)
 			if (ms->mode)

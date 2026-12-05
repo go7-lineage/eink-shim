@@ -91,6 +91,8 @@ struct onyx_epd {
 	bool link_primed;
 	struct drm_client_buffer *buf[EPD_NBUF];
 	void *buf_vaddr[EPD_NBUF];
+	u32 buf_handle[EPD_NBUF];
+	bool buf_held;
 	u32 *frame;
 
 	struct task_struct *out_thread;
@@ -163,6 +165,7 @@ int epd_temp_emit(struct onyx_epd *p, char *buf, int at);
 
 struct drm_device *epd_dsi_drm_device(struct device_node *dsi_np);
 int epd_setup_output(struct onyx_epd *p);
+void epd_out_hold(struct onyx_epd *p, bool hold);
 void epd_link_off(struct onyx_epd *p);
 void epd_link_off_work(struct work_struct *w);
 void epd_link_hint(struct onyx_epd *p);

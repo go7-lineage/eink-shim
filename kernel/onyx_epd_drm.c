@@ -518,6 +518,7 @@ static void onyx_epd_remove(struct platform_device *pdev)
 	cancel_delayed_work_sync(&p->link_off);
 	epd_power_down(p);
 	if (epd_output_ready(p)) {
+		epd_out_hold(p, false);
 		for (i = 0; i < EPD_NBUF; i++)
 			drm_client_framebuffer_delete(p->buf[i]);
 		drm_client_release(&p->client);
