@@ -52,6 +52,7 @@ struct epd_engine {
 	u8 *owner;
 	u8 *mark;		/* Regal AA scratch */
 	u8 *want;		/* a row of pixels older requests wait for */
+	u8 *halo_src;		/* a row of pixels turning white, 32 spare bytes on each side */
 	bool aa_all;
 	bool gu_aa;
 	bool defer_a2;
@@ -515,7 +516,7 @@ static void regal_aa_mark(struct epd_engine *e, struct epd_req *r)
 		r->mask[i] = (u8)(MASK_TODO | (r->mask[i] ? MASK_EDGE : 0));
 }
 
-static void halo_claim(struct epd_engine *e, const struct epd_req *r, const struct claim *c, struct claim *h)
+static void halo_claim_px(struct epd_engine *e, const struct epd_req *r, const struct claim *c, struct claim *h)
 {
 	static const int dx[4] = { -1, 1, 0, 0 }, dy[4] = { 0, 0, -1, 1 };
 	const struct epd_update *u = &r->upd;
@@ -546,6 +547,63 @@ struct merge_run {
 	struct claim c, ca, busy;
 	bool aa, older;
 };
+
+#ifdef EPD_NEON
+/* the pixels of row ay, from x0 to x1, that src (or src beside them) marks: to the halo if idle and white */
+static void halo_row(struct epd_engine *e, struct claim *h, const u8 *src, u32 ay, u32 x0, u32 x1, bool beside)
+{
+	const u8 *state = e->state + (size_t)ay * e->w;
+	u8 *owner = e->owner + (size_t)ay * e->w;
+	u32 n = 0, a = ~0u, b = 0, x;
+
+	x = x0 + epd_halo_row_neon(src + x0, state + x0, owner + x0, x1 - x0, (u8)h->lut, beside, &n, &a, &b);
+	claim_span(h, n, x0 + a, x0 + b, ay);
+	for (; x < x1; x++) {
+		if (!(beside ? src[(int)x - 1] | src[x + 1] : src[x]) || owner[x] != EPD_IDLE || state[x] != 0xff)
+			continue;
+		owner[x] = (u8)h->lut;
+		claim_add(h, x, ay);
+	}
+}
+
+/* halo_claim_px(), a row of sources at a time: the pixels above, below and beside each go to the halo */
+static void halo_claim_neon(struct epd_engine *e, const struct epd_req *r, const struct claim *c, struct claim *h)
+{
+	EPD_SIMD_STATE;
+	const struct epd_update *u = &r->upd;
+	u32 x0 = (u32)u->left + c->x0, x1 = (u32)u->left + c->x1, y;
+	u8 *src = e->halo_src + 32;
+
+	memset(e->halo_src, 0, e->w + 64u);
+	epd_simd_begin();
+	for (y = c->y0; y < c->y1; y++) {
+		u32 ay = (u32)u->top + y, x;
+		const u8 *state = e->state + (size_t)ay * e->w, *owner = e->owner + (size_t)ay * e->w;
+
+		x = x0 + epd_halo_src_row_neon(state + x0, owner + x0, src + x0, x1 - x0, (u8)c->lut);
+		for (; x < x1; x++)
+			src[x] = owner[x] == c->lut && state[x] >> 4 == 15 && (state[x] & 15) != 15 ? 0xff : 0;
+		if (ay)
+			halo_row(e, h, src, ay - 1, x0, x1, false);
+		halo_row(e, h, src, ay, x0 ? x0 - 1 : 0, x1 < e->w ? x1 + 1 : e->w, true);
+		if (ay + 1 < e->h)
+			halo_row(e, h, src, ay + 1, x0, x1, false);
+		simd_row_done(y);
+	}
+	epd_simd_end();
+}
+#endif
+
+static void halo_claim(struct epd_engine *e, const struct epd_req *r, const struct claim *c, struct claim *h)
+{
+#ifdef EPD_NEON
+	if (neon_merge(e)) {
+		halo_claim_neon(e, r, c, h);
+		return;
+	}
+#endif
+	halo_claim_px(e, r, c, h);
+}
 
 static void merge_span(struct epd_engine *e, struct epd_req *r, struct merge_run *m, u32 y, u32 x, u32 xe)
 {
@@ -1305,7 +1363,9 @@ struct epd_engine *epd_engine_create(const struct epd_engine_cfg *cfg, const u8 
 	e->row_now = epd_zalloc(e->h);
 	e->row_act = epd_zalloc(e->h);
 	e->want = epd_zalloc(e->w);
-	if (!e->state || !e->owner || !e->cache || !e->halo || !e->mark || !e->row_now || !e->row_act || !e->want)
+	e->halo_src = epd_zalloc(e->w + 64u);
+	if (!e->state || !e->owner || !e->cache || !e->halo || !e->mark || !e->row_now || !e->row_act || !e->want ||
+	    !e->halo_src)
 		goto err_mem;
 	memset(e->owner, EPD_IDLE, px);
 	return e;
@@ -1317,6 +1377,7 @@ err_mem:
 	epd_free(e->row_now);
 	epd_free(e->row_act);
 	epd_free(e->want);
+	epd_free(e->halo_src);
 	epd_free(e->cache);
 	epd_free(e->halo);
 err_wbf:
@@ -1357,6 +1418,7 @@ void epd_engine_destroy(struct epd_engine *e)
 	epd_free(e->row_now);
 	epd_free(e->row_act);
 	epd_free(e->want);
+	epd_free(e->halo_src);
 	epd_wbf_release(&e->wf);
 	epd_free(e);
 }

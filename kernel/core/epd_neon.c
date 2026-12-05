@@ -204,6 +204,45 @@ u32 epd_repeat_row_neon(struct epd_repeat_row *k, u32 x, u32 xe)
 	return x;
 }
 
+/* marks the pixels of LUT lut that turn white from another level; returns how many pixels it covered */
+u32 epd_halo_src_row_neon(const u8 *state, const u8 *owner, u8 *src, u32 n, u8 lut)
+{
+	const uint8x16_t k15 = vdupq_n_u8(15), id = vdupq_n_u8(lut);
+	u32 x;
+
+	for (x = 0; x + 16 <= n; x += 16) {
+		const uint8x16_t s = vld1q_u8(state + x);
+		const uint8x16_t to_white = vbicq_u8(vceqq_u8(vshrq_n_u8(s, 4), k15), vceqq_u8(vandq_u8(s, k15), k15));
+
+		vst1q_u8(src + x, vandq_u8(to_white, vceqq_u8(vld1q_u8(owner + x), id)));
+	}
+	return x;
+}
+
+/*
+ * Gives idle pixels at rest on white to lut where src marks the pixel itself or, with beside, the pixel to
+ * its left or right (src[-1] and src[n] must be readable). Returns how many pixels it covered.
+ */
+u32 epd_halo_row_neon(const u8 *src, const u8 *state, u8 *owner, u32 n, u8 lut, bool beside, u32 *cnt, u32 *x0,
+		      u32 *x1)
+{
+	const uint8x16_t idle = vdupq_n_u8(EPD_IDLE), white = vdupq_n_u8(0xff), id = vdupq_n_u8(lut);
+	u32 x;
+
+	for (x = 0; x + 16 <= n; x += 16) {
+		uint8x16_t t = beside ? vorrq_u8(vld1q_u8(src + x - 1), vld1q_u8(src + x + 1)) : vld1q_u8(src + x);
+		uint8x16_t o;
+
+		if (!vmaxvq_u8(t))
+			continue;
+		o = vld1q_u8(owner + x);
+		t = vandq_u8(t, vandq_u8(vceqq_u8(o, idle), vceqq_u8(vld1q_u8(state + x), white)));
+		vst1q_u8(owner + x, vbslq_u8(t, id, o));
+		span_add(t, x, cnt, x0, x1);
+	}
+	return x;
+}
+
 void epd_target_row_neon(const u8 *src, u8 *dst, u32 n, const u8 *target16)
 {
 	const uint8x16_t t = vld1q_u8(target16);
