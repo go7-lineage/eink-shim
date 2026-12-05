@@ -1,6 +1,8 @@
 package io.github.go7_lineage.einkshim;
 
+import android.content.Context;
 import android.os.SystemProperties;
+import android.provider.Settings;
 import android.util.Log;
 
 import java.util.Arrays;
@@ -12,6 +14,8 @@ final class Props {
     private static final String MODE = "persist.vendor.eink_shim.mode";
     private static final String GC = "persist.vendor.eink_shim.gc";
     private static final String FULL = "persist.vendor.eink_shim.full";
+    // PEAK_REFRESH_RATE, hidden
+    private static final String PEAK_REFRESH_RATE = "peak_refresh_rate";
 
     // Same names as ui_modes in kernel/core/epd_ui.c
     static final String[] MODES = { "speed", "normal", "regal", "night" };
@@ -46,8 +50,21 @@ final class Props {
         return Arrays.asList(MODES).indexOf("normal");
     }
 
-    static void setMode(int mode) {
+    static void setMode(Context c, int mode) {
         set(MODE, MODES[mode]);
+        syncFrameRate(c);
+    }
+
+    /** Limits how often apps and SurfaceFlinger draw to what the mode can show */
+    static void syncFrameRate(Context c) {
+        float cap = FrameRate.cap(MODES[mode()]);
+        try {
+            if (Settings.System.getFloat(c.getContentResolver(), PEAK_REFRESH_RATE, -1f) != cap) {
+                Settings.System.putFloat(c.getContentResolver(), PEAK_REFRESH_RATE, cap);
+            }
+        } catch (RuntimeException e) {
+            Log.e(TAG, "Could not set the frame rate limit", e);
+        }
     }
 
     static int gcInterval() {

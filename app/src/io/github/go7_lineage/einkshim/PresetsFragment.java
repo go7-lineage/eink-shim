@@ -71,7 +71,7 @@ public class PresetsFragment extends SettingsBasePreferenceFragment
     @Override
     public void onRadioButtonClicked(SelectorWithWidgetPreference row) {
         int i = Preset.indexOfId(presets, row.getKey());
-        if (i >= 0) Presets.apply(presets.get(i));
+        if (i >= 0) Presets.apply(requireContext(), presets.get(i));
         load();
     }
 

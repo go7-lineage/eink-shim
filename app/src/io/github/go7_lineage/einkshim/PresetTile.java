@@ -36,7 +36,7 @@ public class PresetTile extends TileService {
         showDialog(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(R.string.presets_title)
                 .setSingleChoiceItems(names, Presets.active(presets), (d, which) -> {
-                    Presets.apply(presets.get(which));
+                    Presets.apply(this, presets.get(which));
                     show();
                 })
                 .setPositiveButton(R.string.done, null)

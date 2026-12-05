@@ -57,13 +57,13 @@ final class Presets {
         return Preset.find(list, current("", ""));
     }
 
-    static void apply(Preset p) {
+    static void apply(Context c, Preset p) {
         Props.setGammaOn(p.gamma);
         Props.setLevels(Levels.parse(p.levels));
         Props.setGcInterval(p.gc);
         Props.setBigRedraw(p.full);
         int mode = Arrays.asList(Props.MODES).indexOf(p.mode);
-        if (mode >= 0) Props.setMode(mode);
+        if (mode >= 0) Props.setMode(c, mode);
     }
 
     static String describe(Context c, Preset p) {

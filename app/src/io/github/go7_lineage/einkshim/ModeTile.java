@@ -12,7 +12,7 @@ public class ModeTile extends TileService {
 
     @Override
     public void onClick() {
-        Props.setMode((Props.mode() + 1) % Props.MODES.length);
+        Props.setMode(this, (Props.mode() + 1) % Props.MODES.length);
         show();
     }
 

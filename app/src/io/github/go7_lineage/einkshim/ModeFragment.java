@@ -62,7 +62,7 @@ public class ModeFragment extends SettingsBasePreferenceFragment
     @Override
     public void onRadioButtonClicked(SelectorWithWidgetPreference p) {
         for (int i = 0; i < modes.length; i++) {
-            if (modes[i] == p) Props.setMode(i);
+            if (modes[i] == p) Props.setMode(requireContext(), i);
         }
         load();
     }
