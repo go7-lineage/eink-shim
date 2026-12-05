@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    android:title="@string/preset_title">
+
+    <EditTextPreference
+        android:key="name"
+        android:title="@string/preset_name"
+        android:dialogTitle="@string/preset_name_dialog"
+        android:persistent="false" />
+
+    <Preference
+        android:key="settings"
+        android:title="@string/preset_settings"
+        android:selectable="false"
+        android:persistent="false" />
+
+    <Preference
+        android:key="update"
+        android:title="@string/preset_update"
+        android:summary="@string/preset_update_summary"
+        android:persistent="false" />
+
+    <Preference
+        android:key="delete"
+        android:title="@string/preset_delete"
+        android:persistent="false" />
+</PreferenceScreen>

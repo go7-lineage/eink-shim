@@ -45,6 +45,18 @@
         </activity>
 
         <activity
+            android:name=".PresetsActivity"
+            android:label="@string/presets_title"
+            android:theme="@style/Theme.SubSettingsBase"
+            android:exported="false" />
+
+        <activity
+            android:name=".PresetActivity"
+            android:label="@string/preset_title"
+            android:theme="@style/Theme.SubSettingsBase"
+            android:exported="false" />
+
+        <activity
             android:name=".ModeActivity"
             android:label="@string/mode_title"
             android:theme="@style/Theme.SubSettingsBase"

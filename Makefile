@@ -40,7 +40,7 @@ help:
 	@echo "make check        test + lint"
 	@echo "make test         unit tests of the e-ink core with ASan/UBSan ($(VARIANTS)); T=<substring> runs a subset"
 	@echo "make lint         clang-tidy and cppcheck on the core and the tests"
-	@echo "make app-test     host tests of the settings app's value handling (needs a JDK)"
+	@echo "make app-test     host tests of the settings app's value handling and presets (needs a JDK)"
 	@echo "make fuzz         libFuzzer on the waveform parser and the engine for FUZZ_SECONDS=$(FUZZ_SECONDS)"
 	@echo "make kernel-lint  KSRC=<kernel source> KOUT=<its build>: modules with W=1 -Werror, sparse, checkpatch"
 	@echo "make qemu-test    KSRC=<kernel source> KOUT=<build with tests/qemu/kernel.config>: the modules in QEMU"
@@ -77,8 +77,10 @@ $(BUILD)/fuzz-wbf: $(CORE) $(FUZZ_SRC) $(HEADERS)
 
 app-test:
 	@mkdir -p $(BUILD)/app
-	$(JAVAC) -Xlint:all -Werror -d $(BUILD)/app $(APP_PKG)/Levels.java tests/app/LevelsTest.java
+	$(JAVAC) -Xlint:all -Werror -d $(BUILD)/app $(APP_PKG)/Levels.java $(APP_PKG)/Preset.java \
+		tests/app/LevelsTest.java tests/app/PresetTest.java
 	$(JAVA) -cp $(BUILD)/app io.github.go7_lineage.einkshim.LevelsTest
+	$(JAVA) -cp $(BUILD)/app io.github.go7_lineage.einkshim.PresetTest
 
 kernel-lint:
 	tests/kernel-lint.sh $(KSRC) $(KOUT)

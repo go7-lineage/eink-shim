@@ -1,13 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">E-ink</string>
-    <string name="homepage_summary">Refresh mode, gamma correction</string>
+    <string name="homepage_summary">Presets, refresh mode, gamma correction</string>
     <string name="tile_label">E-Ink</string>
     <string name="gamma_tile_label">Gamma</string>
     <string name="on">On</string>
     <string name="off">Off</string>
     <string name="add_tile">Add tile to Quick Settings</string>
     <string name="tile_already_added">This tile is already in Quick Settings</string>
+    <string name="presets_title">Presets</string>
+    <string name="presets_none">None saved</string>
+    <string name="presets_footer">A preset saves the refresh mode, gamma correction and ghosting settings.</string>
+    <string name="preset_title">Preset</string>
+    <string name="preset_custom">Custom</string>
+    <string name="preset_save">Save current settings as preset</string>
+    <string name="preset_name_dialog">Preset name</string>
+    <string name="preset_default_name">Preset %d</string>
+    <string name="preset_edit">Edit %s</string>
+    <string name="preset_summary">%1$s · %2$s · %3$s</string>
+    <string name="preset_gamma_on">gamma %s</string>
+    <string name="preset_gamma_off">gamma off</string>
+    <string name="preset_gc">full refresh after %d</string>
+    <string name="preset_gc_never">no full refresh</string>
+    <string name="preset_name">Name</string>
+    <string name="preset_settings">Saved settings</string>
+    <string name="preset_update">Update to current settings</string>
+    <string name="preset_update_summary">Replace the saved settings with the ones in use now</string>
+    <string name="preset_delete">Delete preset</string>
     <string name="mode_title">Refresh mode</string>
     <string name="mode_speed">Speed</string>
     <string name="mode_speed_summary">Fastest, for scrolling and video. Greys show as dot patterns</string>
