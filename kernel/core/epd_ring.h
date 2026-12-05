@@ -13,6 +13,7 @@ struct epd_ring {
 
 void epd_ring_init(struct epd_ring *r);
 bool epd_ring_idle(const struct epd_ring *r);
+bool epd_ring_empty(const struct epd_ring *r);
 bool epd_ring_can_fill(const struct epd_ring *r);
 int epd_ring_begin_fill(struct epd_ring *r);
 void epd_ring_end_fill(struct epd_ring *r);

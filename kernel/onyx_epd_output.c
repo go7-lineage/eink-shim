@@ -76,6 +76,26 @@ bool epd_out_idle(struct onyx_epd *p)
 	return idle;
 }
 
+static bool epd_out_empty(struct onyx_epd *p)
+{
+	bool empty;
+
+	spin_lock(&p->out_lock);
+	empty = epd_ring_empty(&p->ring);
+	spin_unlock(&p->out_lock);
+	return empty;
+}
+
+/*
+ * With p->suspended set: waits for the frame the output thread took before, and for one still being copied
+ * (the output thread drops that one), so that no commit follows the caller's epd_link_off().
+ */
+void epd_out_drain(struct onyx_epd *p)
+{
+	if (!wait_event_timeout(p->out_wq, epd_out_empty(p), msecs_to_jiffies(EPD_DRAIN_MS)))
+		drm_warn(&p->drm, "output still has a frame after %d ms\n", EPD_DRAIN_MS);
+}
+
 void epd_link_off_work(struct work_struct *w)
 {
 	struct onyx_epd *p = container_of(to_delayed_work(w), struct onyx_epd, link_off);

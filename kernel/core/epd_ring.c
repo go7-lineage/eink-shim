@@ -15,6 +15,12 @@ bool epd_ring_idle(const struct epd_ring *r)
 	return r->pending < 0 && r->inflight < 0;
 }
 
+/* idle, and no frame is being copied in either */
+bool epd_ring_empty(const struct epd_ring *r)
+{
+	return epd_ring_idle(r) && r->filling < 0;
+}
+
 bool epd_ring_can_fill(const struct epd_ring *r)
 {
 	return r->pending < 0;

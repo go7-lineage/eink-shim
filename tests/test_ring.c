@@ -52,6 +52,24 @@ TEST(ring_frame_goes_pending_inflight_shown)
 	CHECK_EQ(r.shown, f);
 }
 
+TEST(ring_is_empty_only_without_a_frame_in_any_stage)
+{
+	struct epd_ring r;
+	bool null;
+
+	epd_ring_init(&r);
+	CHECK(epd_ring_empty(&r));
+	CHECK(epd_ring_begin_fill(&r) >= 0);
+	CHECK(epd_ring_idle(&r));
+	CHECK(!epd_ring_empty(&r));
+	epd_ring_end_fill(&r);
+	CHECK(!epd_ring_empty(&r));
+	CHECK(epd_ring_take(&r, true, &null) >= 0);
+	CHECK(!epd_ring_empty(&r));
+	epd_ring_done(&r);
+	CHECK(epd_ring_empty(&r));
+}
+
 TEST(ring_link_request_sends_a_null_frame_only_when_the_link_is_off)
 {
 	struct epd_ring r;

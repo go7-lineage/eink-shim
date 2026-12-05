@@ -229,6 +229,8 @@ static bool epd_hold(struct onyx_epd *p, unsigned int wait_ms, const char *why)
 	spin_lock(&p->out_lock);
 	p->ring.link_req = false;
 	spin_unlock(&p->out_lock);
+	if (epd_output_ready(p))
+		epd_out_drain(p);
 	cancel_delayed_work_sync(&p->power_off);
 	cancel_delayed_work_sync(&p->link_off);
 	mutex_lock(&p->lock);

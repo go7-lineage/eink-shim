@@ -35,6 +35,7 @@ struct regmap;
 
 #define EPD_NMAP	4
 #define EPD_WAKE_MS	750
+#define EPD_DRAIN_MS	500
 #define EPD_MAP_PAGES	4096
 
 struct epd_fbmap {
@@ -173,6 +174,7 @@ void epd_link_off(struct onyx_epd *p);
 void epd_link_off_work(struct work_struct *w);
 void epd_link_hint(struct onyx_epd *p);
 bool epd_out_idle(struct onyx_epd *p);
+void epd_out_drain(struct onyx_epd *p);
 void epd_queue_frame(struct onyx_epd *p, bool swap, const u8 *rows);
 int epd_out_thread(void *data);
 
