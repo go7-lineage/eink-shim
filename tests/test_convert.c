@@ -576,8 +576,10 @@ static bool merge_model(struct epd_merge_row *m, u32 x)
 		kind[i] = 0;
 		if (!m->mask[x + i])
 			continue;
-		if (m->owner[x + i] != EPD_IDLE)
-			return false;
+		if (m->owner[x + i] != EPD_IDLE || (m->want && m->want[x + i])) {
+			kind[i] = 4;
+			continue;
+		}
 		if (fb && bit_of(m->drive_alt, idx) &&
 		    (!d || (m->staged && !(cur == 0 || cur == 15 || cur != (s & 15))))) {
 			alt = true;
@@ -596,6 +598,18 @@ static bool merge_model(struct epd_merge_row *m, u32 x)
 
 		if (!kind[i])
 			continue;
+		if (kind[i] == 4) {
+			u8 id = m->owner[x + i];
+
+			if (id != EPD_IDLE)
+				m->wait[id >> 6] |= 1ull << (id & 63);
+			else
+				m->wait_any = true;
+			m->nb++;
+			m->bx0 = x + i < m->bx0 ? x + i : m->bx0;
+			m->bx1 = x + i + 1;
+			continue;
+		}
 		m->mask[x + i] = 0;
 		if (kind[i] == 1) {
 			m->state[x + i] = (u8)(cur << 4 | cur);
@@ -618,16 +632,18 @@ static bool merge_model(struct epd_merge_row *m, u32 x)
 
 TEST(neon_merge_row_matches_the_engine_rules)
 {
-	static u8 st[2][KN], ow[2][KN], mk[2][KN], tg[KN], bits[2][32];
+	static u8 st[2][KN], ow[2][KN], mk[2][KN], tg[KN], want[KN], bits[2][32];
 	unsigned int seed = 5;
 	u32 i, k, n, x, stop;
+	u64 wait[2][2];
 
 	for (k = 0; k < 4000; k++) {
 		struct epd_merge_row a = {
 			.state = st[0], .owner = ow[0], .mask = mk[0], .target = tg, .drive = bits[0],
 			.full = test_rand(&seed) & 1, .staged = test_rand(&seed) & 1,
 			.lut = test_rand(&seed) % 8 ? 3 : -1, .lut_alt = test_rand(&seed) % 4 ? 5 : -1,
-			.x0 = ~0u, .ax0 = ~0u,
+			.x0 = ~0u, .ax0 = ~0u, .bx0 = ~0u, .wait = wait[0],
+			.want = test_rand(&seed) % 3 ? NULL : want,
 		}, b;
 		u32 mode = test_rand(&seed) % 3, dense = test_rand(&seed) % 3;
 
@@ -642,7 +658,9 @@ TEST(neon_merge_row_matches_the_engine_rules)
 				st[0][i] = (u8)((test_rand(&seed) % 3 ? tg[i] : st[0][i] >> 4) << 4 | (st[0][i] & 15));
 			mk[0][i] = dense && test_rand(&seed) % (dense * 6) ? (u8)(1 | (test_rand(&seed) & 2)) :
 				   (u8)(test_rand(&seed) % 5 ? 0 : test_rand(&seed));
+			want[i] = test_rand(&seed) % 6 ? 0 : (u8)test_rand(&seed);
 		}
+		memset(wait, 0, sizeof(wait));
 		memcpy(st[1], st[0], KN);
 		memcpy(ow[1], ow[0], KN);
 		memcpy(mk[1], mk[0], KN);
@@ -650,6 +668,7 @@ TEST(neon_merge_row_matches_the_engine_rules)
 		b.state = st[1];
 		b.owner = ow[1];
 		b.mask = mk[1];
+		b.wait = wait[1];
 		n = 1 + test_rand(&seed) % KN;
 		x = test_rand(&seed) % 4 ? 0 : test_rand(&seed) % n;
 		for (stop = x; stop + 16 <= n && merge_model(&a, stop); stop += 16)
@@ -660,6 +679,13 @@ TEST(neon_merge_row_matches_the_engine_rules)
 		CHECK_MEM(mk[1], mk[0], KN);
 		CHECK_EQ(b.n, a.n);
 		CHECK_EQ(b.n_alt, a.n_alt);
+		CHECK_EQ(b.nb, a.nb);
+		CHECK_EQ(b.wait_any, a.wait_any);
+		CHECK_MEM(wait[1], wait[0], sizeof(wait[0]));
+		if (a.nb) {
+			CHECK_EQ(b.bx0, a.bx0);
+			CHECK_EQ(b.bx1, a.bx1);
+		}
 		if (a.n) {
 			CHECK_EQ(b.x0, a.x0);
 			CHECK_EQ(b.x1, a.x1);
@@ -780,6 +806,40 @@ TEST(neon_repeat_row_matches_the_engine_rules)
 			CHECK_EQ(b.x0, a.x0);
 			CHECK_EQ(b.x1, a.x1);
 		}
+	}
+}
+
+TEST(neon_regal_marking_rows_match_the_engine_rules)
+{
+	static u8 st[KN], tg[KN], a[KN], b[KN];
+	unsigned int seed = 9;
+	u32 i, k, n;
+
+	for (k = 0; k < 200; k++) {
+		bool all = k & 1;
+
+		rand_bytes(st, KN, &seed);
+		for (i = 0; i < KN; i++)
+			tg[i] = (u8)(test_rand(&seed) % 3 ? st[i] >> 4 : test_rand(&seed) % 16);
+		n = test_rand(&seed) % (KN + 1);
+		memset(a, 0x5a, KN);
+		memset(b, 0x5a, KN);
+		for (i = 0; i < n; i++)
+			a[i] = st[i] >> 4 == 15 ? 15 : all || tg[i] != st[i] >> 4 ? 0 : 16;
+		epd_aa_kind_row_neon(st, tg, b, n, all, 15, 0, 16);
+		CHECK_MEM(b, a, KN);
+		for (i = 0; i < KN; i++)
+			a[i] = b[i] = (u8)(test_rand(&seed) % 3 ? 0 : test_rand(&seed));
+		for (i = 0; i < n; i++)
+			a[i] = (u8)(EPD_MASK_TODO | (a[i] ? EPD_MASK_EDGE : 0));
+		epd_aa_mask_neon(b, n);
+		CHECK_MEM(b, a, KN);
+		rand_bytes(a, KN, &seed);
+		memcpy(b, a, KN);
+		for (i = 0; i < n; i++)
+			a[i] |= st[i];
+		epd_or_row_neon(b, st, n);
+		CHECK_MEM(b, a, KN);
 	}
 }
 

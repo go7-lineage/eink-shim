@@ -51,6 +51,7 @@ struct epd_engine {
 	u8 *state;
 	u8 *owner;
 	u8 *mark;		/* Regal AA scratch */
+	u8 *want;		/* a row of pixels older requests wait for */
 	bool aa_all;
 	bool gu_aa;
 	bool defer_a2;
@@ -466,30 +467,46 @@ static void activate_update(struct epd_engine *e, const struct claim *c, struct 
 
 static void regal_aa_mark(struct epd_engine *e, struct epd_req *r)
 {
+	EPD_SIMD_STATE;
 	const struct epd_update *u = &r->upd;
 	size_t n = (size_t)u->width * u->height, i;
 	u32 x, y;
 
+	if (neon_merge(e))
+		epd_simd_begin();
 	for (y = 0; y < u->height; y++) {
 		const u8 *state = e->state + (size_t)(u->top + y) * e->w + u->left;
 		const u8 *target = r->target + (size_t)y * u->width;
 		u8 *kind = e->mark + (size_t)y * u->width;
 
+#ifdef EPD_NEON
+		if (neon_merge(e)) {
+			epd_aa_kind_row_neon(state, target, kind, u->width, e->aa_all, AA_WHITE, AA_DARK, AA_OTHER);
+			simd_row_done(y);
+			continue;
+		}
+#endif
 		for (x = 0; x < u->width; x++) {
 			u8 level = state[x] >> 4;
 
 			kind[x] = level == 15 ? AA_WHITE : e->aa_all || target[x] != level ? AA_DARK : AA_OTHER;
 		}
 	}
+	if (neon_merge(e))
+		epd_simd_end();
 #ifdef EPD_NEON
 	if (u->width >= 2 && u->height >= 2) {
-		EPD_SIMD_STATE;
-
 		epd_simd_begin();
 		epd_regal_aa_mark_neon(e->mark, u->width, u->width, u->height, r->mask, 0);
 		epd_simd_end();
 	} else {
 		epd_regal_aa_mark(e->mark, u->width, u->width, u->height, r->mask, 0);
+	}
+	if (neon_merge(e)) {
+		epd_simd_begin();
+		epd_aa_mask_neon(r->mask, n);
+		epd_simd_end();
+		return;
 	}
 #else
 	epd_regal_aa_mark(e->mark, u->width, u->width, u->height, r->mask, 0);
@@ -584,6 +601,28 @@ static void merge_span(struct epd_engine *e, struct epd_req *r, struct merge_run
 }
 
 #ifdef EPD_NEON
+/* where requests older than r still wait for a pixel of its row y, in e->want */
+static const u8 *want_row(struct epd_engine *e, const struct epd_req *r, u32 y)
+{
+	const struct epd_update *u = &r->upd;
+	u32 ay = (u32)u->top + y, ax0 = (u32)u->left + r->x0, ax1 = (u32)u->left + r->x1;
+	const struct epd_req *w;
+
+	memset(e->want + r->x0, 0, (size_t)r->x1 - r->x0);
+	for (w = e->wait_head; w && w->seq < r->seq; w = w->next) {
+		const struct epd_update *o = &w->upd;
+		u32 a = (u32)o->left + w->x0, b = (u32)o->left + w->x1;
+
+		a = a > ax0 ? a : ax0;
+		b = b < ax1 ? b : ax1;
+		if (a >= b || ay < (u32)o->top + w->y0 || ay >= (u32)o->top + w->y1)
+			continue;
+		epd_or_row_neon(e->want + (a - u->left), w->mask + (size_t)(ay - o->top) * o->width + (a - o->left),
+				b - a);
+	}
+	return e->want;
+}
+
 static void merge_row_neon(struct epd_engine *e, struct epd_req *r, struct merge_run *m, u32 y)
 {
 	const struct epd_update *u = &r->upd;
@@ -592,27 +631,34 @@ static void merge_row_neon(struct epd_engine *e, struct epd_req *r, struct merge
 	struct epd_merge_row k = {
 		.state = e->state + row, .owner = e->owner + row,
 		.mask = r->mask + rrow, .target = r->target + rrow,
+		.want = m->older ? want_row(e, r, y) : NULL,
 		.drive = m->table->dbits,
 		.drive_alt = m->aa ? m->aat->dbits : m->fallback ? m->fallback->dbits : NULL,
 		.full = u->full, .staged = m->table->staged, .aa = m->aa,
+		.wait = r->wait,
 	};
-	u32 x = r->x0, stop;
+	u32 x = r->x0, x1 = r->x1, stop;
 
-	while (x < r->x1) {
+	while (x < x1) {
 		k.lut = m->c.lut;
 		k.lut_alt = m->ca.lut;
 		k.n = 0;
 		k.n_alt = 0;
+		k.nb = 0;
 		k.x0 = ~0u;
 		k.ax0 = ~0u;
+		k.bx0 = ~0u;
 		k.x1 = 0;
 		k.ax1 = 0;
-		stop = epd_merge_row_neon(&k, x, r->x1);
+		k.bx1 = 0;
+		stop = epd_merge_row_neon(&k, x, x1);
 		claim_span(&m->c, k.n, k.x0, k.x1, y);
 		claim_span(&m->ca, k.n_alt, k.ax0, k.ax1, y);
-		x = stop + 16 < r->x1 ? stop + 16 : r->x1;
+		claim_span(&m->busy, k.nb, k.bx0, k.bx1, y);
+		x = stop + 16 < x1 ? stop + 16 : x1;
 		merge_span(e, r, m, y, stop, x);
 	}
+	r->wait_any |= k.wait_any;
 }
 #endif
 
@@ -646,7 +692,7 @@ static int merge(struct epd_engine *e, struct epd_req *r)
 	r->wait[1] = 0;
 	r->wait_any = false;
 
-	neon = neon_merge(e) && !m.older && !(m.aa && m.fallback);
+	neon = neon_merge(e) && !(m.aa && m.fallback);
 	if (neon)
 		epd_simd_begin();
 	for (y = r->y0; y < r->y1; y++) {
@@ -1258,7 +1304,8 @@ struct epd_engine *epd_engine_create(const struct epd_engine_cfg *cfg, const u8 
 	e->mark = epd_zalloc(px);
 	e->row_now = epd_zalloc(e->h);
 	e->row_act = epd_zalloc(e->h);
-	if (!e->state || !e->owner || !e->cache || !e->halo || !e->mark || !e->row_now || !e->row_act)
+	e->want = epd_zalloc(e->w);
+	if (!e->state || !e->owner || !e->cache || !e->halo || !e->mark || !e->row_now || !e->row_act || !e->want)
 		goto err_mem;
 	memset(e->owner, EPD_IDLE, px);
 	return e;
@@ -1269,6 +1316,7 @@ err_mem:
 	epd_free(e->mark);
 	epd_free(e->row_now);
 	epd_free(e->row_act);
+	epd_free(e->want);
 	epd_free(e->cache);
 	epd_free(e->halo);
 err_wbf:
@@ -1308,6 +1356,7 @@ void epd_engine_destroy(struct epd_engine *e)
 	epd_free(e->mark);
 	epd_free(e->row_now);
 	epd_free(e->row_act);
+	epd_free(e->want);
 	epd_wbf_release(&e->wf);
 	epd_free(e);
 }

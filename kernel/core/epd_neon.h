@@ -7,17 +7,21 @@
 /*
  * One row of a request being merged, 16 pixels at a time. The pointers are at the request's left edge.
  * drive and drive_alt have one bit per state index (new << 4 | old). drive_alt is the table of the edge
- * pixels if aa, else the fallback table, or NULL. n, x0, x1 (and n_alt, ax0, ax1 for lut_alt) return the
- * pixels claimed; the caller sets n = 0, x0 = ~0, x1 = 0 first.
+ * pixels if aa, else the fallback table, or NULL. want, if set, is nonzero where an older request waits for
+ * the pixel. n, x0, x1 return the pixels claimed for lut, n_alt, ax0, ax1 those for lut_alt and nb, bx0, bx1
+ * those left waiting; the caller sets the counts and x1s to 0 and the x0s to ~0 first.
  */
 struct epd_merge_row {
 	u8 *state, *owner, *mask;
-	const u8 *target;
+	const u8 *target, *want;
 	const u8 *drive, *drive_alt;
 	bool full, staged, aa;
 	int lut, lut_alt;
+	u64 *wait;
+	bool wait_any;
 	u32 n, x0, x1;
 	u32 n_alt, ax0, ax1;
+	u32 nb, bx0, bx1;
 };
 
 /* touch: 4 bits per pixel of the 16 at the returned x that were claimed and need their neighbours touched up */
@@ -33,6 +37,9 @@ u32 epd_merge_row_neon(struct epd_merge_row *m, u32 x, u32 xe);
 u32 epd_release_row_neon(u8 *state, u8 *owner, u32 n, u8 id, bool staged);
 u32 epd_repeat_row_neon(struct epd_repeat_row *k, u32 x, u32 xe);
 void epd_target_row_neon(const u8 *src, u8 *dst, u32 n, const u8 *target16);
+void epd_or_row_neon(u8 *dst, const u8 *src, u32 n);
+void epd_aa_kind_row_neon(const u8 *state, const u8 *target, u8 *kind, u32 n, bool all, u8 white, u8 dark, u8 other);
+void epd_aa_mask_neon(u8 *mask, size_t n);
 void epd_row_luts_neon(const u8 *state, const u8 *owner, u32 *out, u32 npix, const u8 *ids,
 		       const u8 *const *t2, int n, bool swap);
 void epd_row_neon(const u8 *state, const u8 *owner, const u8 *const *cur, u32 *out, u32 npix, bool swap);

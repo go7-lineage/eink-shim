@@ -59,8 +59,8 @@ static __always_inline void span_add(uint8x16_t m, u32 x, u32 *n, u32 *x0, u32 *
 }
 
 /*
- * Returns where it stopped: at xe, or at 16 pixels the caller has to merge one by one (a pixel is owned,
- * or a table has no free LUT yet), or at the last fewer than 16.
+ * Returns where it stopped: at xe, at 16 pixels the caller has to merge one by one (a table has no free LUT
+ * yet), or at the last fewer than 16.
  */
 u32 epd_merge_row_neon(struct epd_merge_row *m, u32 x, u32 xe)
 {
@@ -69,16 +69,23 @@ u32 epd_merge_row_neon(struct epd_merge_row *m, u32 x, u32 xe)
 	const uint8x16_t k15 = vdupq_n_u8(15), idle = vdupq_n_u8(EPD_IDLE), zero = vdupq_n_u8(0);
 	const uint8x16_t full = vdupq_n_u8(m->full ? 0xff : 0), staged = vdupq_n_u8(m->staged ? 0xff : 0);
 	const uint8x16_t lut = vdupq_n_u8((u8)m->lut), lut_alt = vdupq_n_u8((u8)m->lut_alt);
+	uint8x16_t noted = idle;
 
 	for (; x + 16 <= xe; x += 16) {
 		const uint8x16_t mk = vld1q_u8(m->mask + x), todo = vtstq_u8(mk, mk);
-		uint8x16_t o, s, cur, tgt, idx, d, alt = zero, none, cm, ca;
+		uint8x16_t o, s, cur, tgt, idx, d, alt = zero, none, cm, ca, owned, busy, act;
 
 		if (!vmaxvq_u8(todo))
 			continue;
 		o = vld1q_u8(m->owner + x);
-		if (vmaxvq_u8(vbicq_u8(todo, vceqq_u8(o, idle))))
-			break;
+		owned = vbicq_u8(todo, vceqq_u8(o, idle));
+		busy = owned;
+		if (m->want) {
+			const uint8x16_t w = vld1q_u8(m->want + x);
+
+			busy = vorrq_u8(busy, vandq_u8(todo, vtstq_u8(w, w)));
+		}
+		act = vbicq_u8(todo, busy);
 		s = vld1q_u8(m->state + x);
 		tgt = vld1q_u8(m->target + x);
 		cur = vshrq_n_u8(s, 4);
@@ -97,17 +104,35 @@ u32 epd_merge_row_neon(struct epd_merge_row *m, u32 x, u32 xe)
 		}
 		/* no drive, or a partial update of a pixel that is there already */
 		none = vornq_u8(vbicq_u8(vbicq_u8(vceqq_u8(cur, tgt), full), aa ? alt : zero), d);
-		cm = vbicq_u8(vbicq_u8(todo, none), alt);
-		ca = vandq_u8(vbicq_u8(todo, none), alt);
+		cm = vbicq_u8(vbicq_u8(act, none), alt);
+		ca = vandq_u8(vbicq_u8(act, none), alt);
 		if ((m->lut < 0 && vmaxvq_u8(cm)) || (m->lut_alt < 0 && vmaxvq_u8(ca)))
 			break;
-		none = vandq_u8(none, todo);
+		none = vandq_u8(none, act);
 		s = vbslq_u8(none, vorrq_u8(vshlq_n_u8(cur, 4), cur), s);
 		vst1q_u8(m->state + x, vbslq_u8(vorrq_u8(cm, ca), idx, s));
 		vst1q_u8(m->owner + x, vbslq_u8(cm, lut, vbslq_u8(ca, lut_alt, o)));
-		vst1q_u8(m->mask + x, zero);
+		vst1q_u8(m->mask + x, vbicq_u8(mk, act));
 		span_add(cm, x, &m->n, &m->x0, &m->x1);
 		span_add(ca, x, &m->n_alt, &m->ax0, &m->ax1);
+		if (!vmaxvq_u8(busy))
+			continue;
+		span_add(busy, x, &m->nb, &m->bx0, &m->bx1);
+		if (vmaxvq_u8(vbicq_u8(busy, owned)))
+			m->wait_any = true;
+		/* the LUTs to wait for, unless they are the one noted last */
+		if (vmaxvq_u8(vbicq_u8(owned, vceqq_u8(o, noted)))) {
+			u32 i;
+
+			for (i = 0; i < 16; i++) {
+				const u8 id = m->owner[x + i];
+
+				if (!m->mask[x + i] || id == EPD_IDLE)
+					continue;
+				m->wait[id >> 6] |= 1ull << (id & 63);
+				noted = vdupq_n_u8(id);
+			}
+		}
 	}
 	return x;
 }
@@ -362,6 +387,50 @@ void epd_row_luts_neon(const u8 *state, const u8 *owner, u32 *out, u32 npix, con
 		row_luts(state, owner, out, npix, ids, t2, 4, true);
 		break;
 	}
+}
+
+void epd_or_row_neon(u8 *dst, const u8 *src, u32 n)
+{
+	u32 x;
+
+	for (x = 0; x + 16 <= n; x += 16)
+		vst1q_u8(dst + x, vorrq_u8(vld1q_u8(dst + x), vld1q_u8(src + x)));
+	for (; x < n; x++)
+		dst[x] |= src[x];
+}
+
+/* Regal: white pixels, dark pixels that change (or all of them), and the other dark ones */
+void epd_aa_kind_row_neon(const u8 *state, const u8 *target, u8 *kind, u32 n, bool all, u8 white, u8 dark, u8 other)
+{
+	const uint8x16_t every = vdupq_n_u8(all ? 0xff : 0);
+	u32 x;
+
+	for (x = 0; x + 16 <= n; x += 16) {
+		const uint8x16_t level = vshrq_n_u8(vld1q_u8(state + x), 4);
+		const uint8x16_t moves = vornq_u8(every, vceqq_u8(vld1q_u8(target + x), level));
+
+		vst1q_u8(kind + x, vbslq_u8(vceqq_u8(level, vdupq_n_u8(15)), vdupq_n_u8(white),
+					    vbslq_u8(moves, vdupq_n_u8(dark), vdupq_n_u8(other))));
+	}
+	for (; x < n; x++) {
+		const u8 level = state[x] >> 4;
+
+		kind[x] = level == 15 ? white : all || target[x] != level ? dark : other;
+	}
+}
+
+void epd_aa_mask_neon(u8 *mask, size_t n)
+{
+	size_t i;
+
+	for (i = 0; i + 16 <= n; i += 16) {
+		const uint8x16_t m = vld1q_u8(mask + i);
+
+		vst1q_u8(mask + i, vorrq_u8(vdupq_n_u8(EPD_MASK_TODO),
+					    vandq_u8(vtstq_u8(m, m), vdupq_n_u8(EPD_MASK_EDGE))));
+	}
+	for (; i < n; i++)
+		mask[i] = (u8)(EPD_MASK_TODO | (mask[i] ? EPD_MASK_EDGE : 0));
 }
 
 void epd_rgba_to_grey_neon(const u8 *src, size_t sstride, u8 *dst, size_t dstride,
