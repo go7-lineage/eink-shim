@@ -10,6 +10,8 @@ final class Props {
     private static final String GAMMA = "persist.vendor.eink_shim.gamma";
     private static final String LEVELS = "persist.vendor.eink_shim.levels";
     private static final String MODE = "persist.vendor.eink_shim.mode";
+    private static final String GC = "persist.vendor.eink_shim.gc";
+    private static final String FULL = "persist.vendor.eink_shim.full";
 
     // Same names as ui_modes in kernel/core/epd_ui.c
     static final String[] MODES = { "speed", "normal", "regal", "night" };
@@ -46,6 +48,22 @@ final class Props {
 
     static void setMode(int mode) {
         set(MODE, MODES[mode]);
+    }
+
+    static int gcInterval() {
+        return SystemProperties.getInt(GC, 20);
+    }
+
+    static void setGcInterval(int interval) {
+        set(GC, Integer.toString(interval));
+    }
+
+    static boolean bigRedraw() {
+        return SystemProperties.getInt(FULL, 50) > 0;
+    }
+
+    static void setBigRedraw(boolean on) {
+        set(FULL, on ? "50" : "0");
     }
 
     private static void set(String key, String value) {

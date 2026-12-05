@@ -18,6 +18,12 @@
     <string name="mode_night">Night</string>
     <string name="mode_night_summary">White on black. Apps with a dark theme turn light</string>
     <string name="mode_preview_hint">Scroll the preview to try the selected mode</string>
+    <string name="ghosting_title">Ghosting</string>
+    <string name="gc_title">Full refresh</string>
+    <string name="full_title">Clean redraw after big changes</string>
+    <string name="full_summary">Speed mode only. Redraws the whole screen once most of it has changed</string>
+    <string name="flash_title">Refresh screen now</string>
+    <string name="flash_summary">Redraws the whole screen once to clear ghosting</string>
     <string name="mode_footer">The E-Ink tile in Quick Settings also switches between these modes.</string>
     <string name="gamma_title">Gamma correction</string>
     <string name="gamma_description">Darken greys and set black and white points</string>

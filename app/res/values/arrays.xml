@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="gc_entries">
+        <item>Never</item>
+        <item>After 5 screen changes</item>
+        <item>After 10 screen changes</item>
+        <item>After 20 screen changes</item>
+        <item>After 50 screen changes</item>
+    </string-array>
+    <string-array name="gc_values" translatable="false">
+        <item>0</item>
+        <item>5</item>
+        <item>10</item>
+        <item>20</item>
+        <item>50</item>
+    </string-array>
+</resources>

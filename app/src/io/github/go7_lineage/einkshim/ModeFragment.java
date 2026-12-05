@@ -1,14 +1,26 @@
 package io.github.go7_lineage.einkshim;
 
 import android.os.Bundle;
+import android.util.Log;
+import android.view.View;
+
+import androidx.preference.ListPreference;
+import androidx.preference.Preference;
+import androidx.preference.SwitchPreferenceCompat;
 
 import com.android.settingslib.widget.SelectorWithWidgetPreference;
 import com.android.settingslib.widget.SettingsBasePreferenceFragment;
 
 public class ModeFragment extends SettingsBasePreferenceFragment
-        implements PageActivity.Page, SelectorWithWidgetPreference.OnClickListener {
+        implements PageActivity.Page, SelectorWithWidgetPreference.OnClickListener,
+        Preference.OnPreferenceChangeListener {
+    private static final String TAG = "EinkSettings";
+    private static final int UPDATE_FULL = 32;
+
     private final SelectorWithWidgetPreference[] modes =
             new SelectorWithWidgetPreference[Props.MODES.length];
+    private ListPreference gc;
+    private SwitchPreferenceCompat full;
 
     @Override
     public void onCreatePreferences(Bundle state, String rootKey) {
@@ -17,6 +29,16 @@ public class ModeFragment extends SettingsBasePreferenceFragment
             modes[i] = findPreference(Props.MODES[i]);
             modes[i].setOnClickListener(this);
         }
+        gc = findPreference("gc");
+        gc.setSummaryProvider(ListPreference.SimpleSummaryProvider.getInstance());
+        gc.setOnPreferenceChangeListener(this);
+        full = findPreference("full");
+        full.setOnPreferenceChangeListener(this);
+        Preference flash = findPreference("flash");
+        flash.setOnPreferenceClickListener(p -> {
+            refreshScreen();
+            return true;
+        });
         Tiles.addLink(findPreference("footer"), ModeTile.class, R.string.tile_label,
                 R.drawable.ic_eink_mode);
     }
@@ -33,6 +55,8 @@ public class ModeFragment extends SettingsBasePreferenceFragment
         for (int i = 0; i < modes.length; i++) {
             modes[i].setChecked(i == mode);
         }
+        gc.setValue(Integer.toString(Props.gcInterval()));
+        full.setChecked(Props.bigRedraw());
     }
 
     @Override
@@ -41,5 +65,23 @@ public class ModeFragment extends SettingsBasePreferenceFragment
             if (modes[i] == p) Props.setMode(i);
         }
         load();
+    }
+
+    @Override
+    public boolean onPreferenceChange(Preference p, Object value) {
+        if (p == gc) {
+            Props.setGcInterval(Integer.parseInt((String) value));
+        } else {
+            Props.setBigRedraw((Boolean) value);
+        }
+        return true;
+    }
+
+    private void refreshScreen() {
+        try {
+            View.class.getMethod("refreshScreen", int.class).invoke(requireView(), UPDATE_FULL);
+        } catch (ReflectiveOperationException e) {
+            Log.w(TAG, "View.refreshScreen is not available", e);
+        }
     }
 }
