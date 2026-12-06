@@ -35,6 +35,11 @@ public class DitherFragment extends SettingsBasePreferenceFragment
             patterns[i] = findPreference(Props.DITHERS[i]);
             patterns[i].setOnClickListener(this);
         }
+        Preference clear = findPreference("clear");
+        clear.setOnPreferenceClickListener(p -> {
+            Screen.refresh(requireView());
+            return true;
+        });
         anim = findPreference("anim");
         anim.setOnPreferenceChangeListener((p, value) -> {
             Props.setAnimDither((Boolean) value);

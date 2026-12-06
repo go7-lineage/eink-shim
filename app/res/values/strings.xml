@@ -62,6 +62,7 @@
     <string name="dither_blue_summary">Irregular dots, shading in fine steps</string>
     <string name="dither_diffusion">Diffusion</string>
     <string name="dither_diffusion_summary">Stock pattern. Worked out for each update, so the dots shift as the screen changes</string>
+    <string name="dither_clear">Clear screen now</string>
     <string name="dither_other">Other modes</string>
     <string name="dither_anim">Dots in animations</string>
     <string name="dither_anim_summary">Normal, Regal and Night draw the fast frames of animations with this pattern instead of plain black and white</string>

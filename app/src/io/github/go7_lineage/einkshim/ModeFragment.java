@@ -2,8 +2,6 @@ package io.github.go7_lineage.einkshim;
 
 import android.content.Intent;
 import android.os.Bundle;
-import android.util.Log;
-import android.view.View;
 
 import androidx.preference.ListPreference;
 import androidx.preference.Preference;
@@ -14,9 +12,6 @@ import com.android.settingslib.widget.SettingsBasePreferenceFragment;
 public class ModeFragment extends SettingsBasePreferenceFragment
         implements PageActivity.Page, SelectorWithWidgetPreference.OnClickListener,
         Preference.OnPreferenceChangeListener {
-    private static final String TAG = "EinkSettings";
-    private static final int UPDATE_FULL = 32;
-
     private final SelectorWithWidgetPreference[] modes =
             new SelectorWithWidgetPreference[Props.MODES.length];
     private ListPreference gc;
@@ -48,7 +43,7 @@ public class ModeFragment extends SettingsBasePreferenceFragment
         full.setOnPreferenceChangeListener(this);
         Preference flash = findPreference("flash");
         flash.setOnPreferenceClickListener(p -> {
-            refreshScreen();
+            Screen.refresh(requireView());
             return true;
         });
         Tiles.addLink(findPreference("footer"), ModeTile.class, R.string.tile_label,
@@ -87,13 +82,5 @@ public class ModeFragment extends SettingsBasePreferenceFragment
             Props.setBigRedraw(Integer.parseInt((String) value));
         }
         return true;
-    }
-
-    private void refreshScreen() {
-        try {
-            View.class.getMethod("refreshScreen", int.class).invoke(requireView(), UPDATE_FULL);
-        } catch (ReflectiveOperationException e) {
-            Log.w(TAG, "View.refreshScreen is not available", e);
-        }
     }
 }

@@ -47,6 +47,12 @@
             android:persistent="false" />
     </PreferenceCategory>
 
+    <Preference
+        android:key="clear"
+        android:title="@string/dither_clear"
+        android:summary="@string/flash_summary"
+        android:persistent="false" />
+
     <PreferenceCategory
         android:key="other"
         android:title="@string/dither_other">
