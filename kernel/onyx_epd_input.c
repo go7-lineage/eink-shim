@@ -18,7 +18,7 @@
 #include "onyx_epd_drv.h"
 #include "onyx_epd_uapi.h"
 
-static bool y1_ordered = true;
+static bool y1_ordered;
 module_param(y1_ordered, bool, 0644);
 MODULE_PARM_DESC(y1_ordered, "Y1 (flag 0x2000) as a dither of the 16 grey levels fixed to the screen; 0 = stock's Atkinson per update");
 

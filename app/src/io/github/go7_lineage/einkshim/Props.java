@@ -88,7 +88,8 @@ final class Props {
     }
 
     static int dither() {
-        return Math.max(0, Arrays.asList(DITHERS).indexOf(SystemProperties.get(DITHER, "")));
+        int i = Arrays.asList(DITHERS).indexOf(SystemProperties.get(DITHER, ""));
+        return i >= 0 ? i : Arrays.asList(DITHERS).indexOf("diffusion");
     }
 
     static void setDither(int dither) {
