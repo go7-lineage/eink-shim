@@ -66,6 +66,14 @@
     <string name="dither_anim">Dots in animations</string>
     <string name="dither_anim_summary">Normal, Regal and Night draw the fast frames of animations with this pattern instead of plain black and white</string>
     <string name="dither_footer">Speed mode shows greys as dots. A new pattern applies to whatever is drawn next.</string>
+    <string name="search_eink_keywords">eink, e-ink, epaper, e-paper, display, screen, refresh, ghosting</string>
+    <string name="search_presets_keywords">profile, saved settings, e-ink</string>
+    <string name="search_mode_keywords">speed, normal, regal, night, waveform, ghosting, e-ink</string>
+    <string name="search_gc_keywords">ghosting, flash, interval, e-ink</string>
+    <string name="search_full_keywords">ghosting, flash, big changes, speed, e-ink</string>
+    <string name="search_flash_keywords">ghosting, flash, clean, clear, e-ink</string>
+    <string name="search_dither_keywords">dither, dots, pattern, grain, speed, e-ink</string>
+    <string name="search_gamma_keywords">contrast, darken, black point, white point, levels, greys, e-ink</string>
     <string name="mode_footer">The E-Ink tile in Quick Settings also switches between these modes.</string>
     <string name="gamma_title">Gamma correction</string>
     <string name="gamma_description">Darken greys and set black and white points</string>

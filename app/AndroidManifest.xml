@@ -77,6 +77,23 @@
             android:theme="@style/Theme.SubSettingsBase"
             android:exported="false" />
 
+        <activity
+            android:name=".SearchActivity"
+            android:theme="@android:style/Theme.NoDisplay"
+            android:exported="true" />
+
+        <provider
+            android:name=".SearchProvider"
+            android:authorities="io.github.go7_lineage.einkshim.search"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:multiprocess="false"
+            android:permission="android.permission.READ_SEARCH_INDEXABLES">
+            <intent-filter>
+                <action android:name="android.content.action.SEARCH_INDEXABLES_PROVIDER" />
+            </intent-filter>
+        </provider>
+
         <service
             android:name=".ModeTile"
             android:label="@string/tile_label"
