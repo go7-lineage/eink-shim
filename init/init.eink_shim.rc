@@ -45,5 +45,27 @@ on property:persist.vendor.eink_shim.gamma=*
 on property:persist.vendor.eink_shim.levels=*
     write /sys/devices/virtual/sepdc/debug/ui_levels ${persist.vendor.eink_shim.levels}
 
+on property:persist.vendor.eink_shim.dither=bayer16
+    write /sys/module/onyx_epd/parameters/y1_ordered 1
+    write /sys/module/onyx_epd/parameters/y1_dither 0
+
+on property:persist.vendor.eink_shim.dither=bayer
+    write /sys/module/onyx_epd/parameters/y1_ordered 1
+    write /sys/module/onyx_epd/parameters/y1_dither 1
+
+on property:persist.vendor.eink_shim.dither=blue16
+    write /sys/module/onyx_epd/parameters/y1_ordered 1
+    write /sys/module/onyx_epd/parameters/y1_dither 2
+
+on property:persist.vendor.eink_shim.dither=blue
+    write /sys/module/onyx_epd/parameters/y1_ordered 1
+    write /sys/module/onyx_epd/parameters/y1_dither 3
+
+on property:persist.vendor.eink_shim.dither=diffusion
+    write /sys/module/onyx_epd/parameters/y1_ordered 0
+
+on property:persist.vendor.eink_shim.anim_dither=*
+    write /sys/module/onyx_epd/parameters/fast_dither ${persist.vendor.eink_shim.anim_dither}
+
 on shutdown
     write /sys/devices/virtual/sepdc/debug/shutdown 1

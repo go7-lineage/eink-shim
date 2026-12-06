@@ -1,5 +1,6 @@
 package io.github.go7_lineage.einkshim;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
@@ -28,6 +29,10 @@ public class ModeFragment extends SettingsBasePreferenceFragment
             modes[i] = findPreference(Props.MODES[i]);
             modes[i].setOnClickListener(this);
         }
+        SelectorWithWidgetPreference speed = findPreference("speed");
+        speed.setExtraWidgetOnClickListener(
+                v -> startActivity(new Intent(requireContext(), DitherActivity.class)));
+        speed.setExtraWidgetContentDescription(getString(R.string.dither_settings));
         gc = findPreference("gc");
         gc.setSummaryProvider(ListPreference.SimpleSummaryProvider.getInstance());
         gc.setOnPreferenceChangeListener(this);

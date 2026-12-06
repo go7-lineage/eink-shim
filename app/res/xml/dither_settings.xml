@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    android:title="@string/dither_title">
+
+    <io.github.go7_lineage.einkshim.DitherPreviewPreference
+        android:key="preview"
+        android:persistent="false" />
+
+    <Preference
+        android:key="use_speed"
+        android:title="@string/dither_use_speed"
+        android:summary="@string/dither_use_speed_summary"
+        android:persistent="false" />
+
+    <PreferenceCategory
+        android:key="pattern"
+        android:title="@string/dither_pattern">
+
+        <com.android.settingslib.widget.SelectorWithWidgetPreference
+            android:key="bayer16"
+            android:title="@string/dither_bayer16"
+            android:summary="@string/dither_bayer16_summary"
+            android:persistent="false" />
+
+        <com.android.settingslib.widget.SelectorWithWidgetPreference
+            android:key="bayer"
+            android:title="@string/dither_bayer"
+            android:summary="@string/dither_bayer_summary"
+            android:persistent="false" />
+
+        <com.android.settingslib.widget.SelectorWithWidgetPreference
+            android:key="blue16"
+            android:title="@string/dither_blue16"
+            android:summary="@string/dither_blue16_summary"
+            android:persistent="false" />
+
+        <com.android.settingslib.widget.SelectorWithWidgetPreference
+            android:key="blue"
+            android:title="@string/dither_blue"
+            android:summary="@string/dither_blue_summary"
+            android:persistent="false" />
+
+        <com.android.settingslib.widget.SelectorWithWidgetPreference
+            android:key="diffusion"
+            android:title="@string/dither_diffusion"
+            android:summary="@string/dither_diffusion_summary"
+            android:persistent="false" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:key="other"
+        android:title="@string/dither_other">
+
+        <SwitchPreferenceCompat
+            android:key="anim"
+            android:title="@string/dither_anim"
+            android:summary="@string/dither_anim_summary"
+            android:persistent="false" />
+    </PreferenceCategory>
+
+    <com.android.settingslib.widget.FooterPreference
+        android:key="footer"
+        android:title="@string/dither_footer"
+        android:selectable="false"
+        android:persistent="false" />
+</PreferenceScreen>
