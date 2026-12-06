@@ -117,10 +117,12 @@ static int epd_thread(void *data)
 			busy = epd_engine_busy(p->eng);
 			if (!busy && p->pl.q.n)
 				p->kick = true;
+			p->frame_ready = ret == 1;
 			mutex_unlock(&p->lock);
 			if (ret == 1)
 				epd_queue_frame(p, swap && !in_tick, epd_engine_rows(p->eng));
 			mutex_lock(&p->lock);
+			p->frame_ready = false;
 		}
 		if (!busy)
 			epd_power_off_later(p);
@@ -215,14 +217,15 @@ static bool epd_hold(struct onyx_epd *p, unsigned int wait_ms, const char *why)
 {
 	ktime_t t0 = ktime_get(), end = ktime_add_ms(t0, wait_ms);
 	u64 frames0 = READ_ONCE(p->frames);
-	bool engine, busy;
+	bool engine, out, busy;
 	int queued;
 
 	for (;;) {
 		mutex_lock(&p->lock);
 		engine = p->eng && epd_engine_busy(p->eng);
 		queued = p->pl.q.n;
-		busy = engine || queued;
+		out = p->frame_ready || !epd_out_idle(p);
+		busy = engine || queued || out;
 		if (!busy || !epd_output_ready(p) || ktime_after(ktime_get(), end)) {
 			WRITE_ONCE(p->suspended, true);
 			mutex_unlock(&p->lock);
@@ -232,8 +235,8 @@ static bool epd_hold(struct onyx_epd *p, unsigned int wait_ms, const char *why)
 		usleep_range(10000, 11000);
 	}
 	if (busy && epd_output_ready(p))
-		drm_warn(&p->drm, "%s: still busy after %lld ms (engine %d, queued %d, frames %llu -> %llu, link %d)\n",
-			 why, ktime_ms_delta(ktime_get(), t0), engine, queued, frames0,
+		drm_warn(&p->drm, "%s: still busy after %lld ms (engine %d, queued %d, output %d, frames %llu -> %llu, link %d)\n",
+			 why, ktime_ms_delta(ktime_get(), t0), engine, queued, out, frames0,
 			 READ_ONCE(p->frames), READ_ONCE(p->link_on));
 	spin_lock(&p->out_lock);
 	p->ring.link_req = false;

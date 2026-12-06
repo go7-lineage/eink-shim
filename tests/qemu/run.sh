@@ -52,4 +52,6 @@ cp "$T/console.log" "${CONSOLE_LOG:-/tmp/epd-qemu-console.log}"
 grep -a -q '^epd-test: RESULT ok' "$T/console.log"
 sed -n '/^epd-test: RESULT/,$p' "$T/console.log" > "$T/off.log"
 grep -a -q 'power-off image shown in' "$T/off.log" || { echo "epd-test: FAIL no power-off image at poweroff"; exit 1; }
+grep -a -q -E 'power-off image shown in [0-9]+ ms, 6 frames' "$T/off.log" ||
+	{ echo "epd-test: FAIL power-off image not fully sent: $(grep -a -o 'power-off image shown.*' "$T/off.log")"; exit 1; }
 ! grep -a -E 'WARNING:|BUG:|KASAN|Unable to handle|Oops|possible circular|INFO: task|still busy' "$T/off.log"

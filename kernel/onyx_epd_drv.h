@@ -110,6 +110,7 @@ struct onyx_epd {
 	struct task_struct *thread;
 	wait_queue_head_t wq;
 	bool kick;
+	bool frame_ready;
 	bool suspended;
 	struct notifier_block pm_nb;
 	struct notifier_block reboot_nb;

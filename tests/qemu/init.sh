@@ -370,6 +370,7 @@ supplier_cycle "rmmod onyx_go7_tcon" "insmod /lib/modules/onyx-go7-tcon.ko"
 unload
 load
 pattern stripes
+echo 100000 > /sys/module/onyx_epd/parameters/frame_us || fail "frame_us 100000"
 echo 1 > $S/shutdown || fail "shutdown 1 before power-off"
 log "power-off with onyx-epd bound: $(grep '^power-off' $S/status)"
 
