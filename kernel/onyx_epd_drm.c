@@ -18,6 +18,7 @@
 #include <linux/slab.h>
 #include <linux/suspend.h>
 #include <linux/vmalloc.h>
+#include <uapi/linux/sched/types.h>
 
 #include <drm/drm_atomic_helper.h>
 #include <drm/drm_drv.h>
@@ -49,11 +50,19 @@ void epd_stat(struct epd_stat *s, u64 t0)
 
 static void epd_thread_place(struct task_struct *t)
 {
+	const struct sched_attr attr = {
+		.size = sizeof(attr),
+		.sched_policy = SCHED_FIFO,
+		.sched_priority = 1,
+		.sched_flags = SCHED_FLAG_UTIL_CLAMP_MIN,
+		.sched_util_min = SCHED_CAPACITY_SCALE,
+	};
 	unsigned long cap = 0;
 	cpumask_var_t big;
 	int cpu;
 
-	sched_set_fifo_low(t);
+	if (sched_setattr_nocheck(t, &attr))
+		sched_set_fifo_low(t);
 	if (!zalloc_cpumask_var(&big, GFP_KERNEL))
 		return;
 	for_each_possible_cpu(cpu)
