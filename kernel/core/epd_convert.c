@@ -230,7 +230,7 @@ static u8 y1_threshold(u32 kind, u32 x, u32 y)
 		v = epd_blue64[(y & 63) * 64 + (x & 63)];
 		return (u8)(kind & 1 ? 15 + v * 224 / 255 : (2 * v + 1) * 15 >> 9 << 4 | 15);
 	}
-	v = 2 * bayer8[y & 7][x & 7] + 1;
+	v = 2 * (u32)bayer8[y & 7][x & 7] + 1;
 	return (u8)(kind & 1 ? 15 + (v * 224 >> 7) : v * 15 >> 7 << 4 | 15);
 }
 
