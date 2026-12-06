@@ -19,7 +19,11 @@ public final class PresetTest {
     }
 
     private static Preset preset(String id, String mode, boolean gamma, String levels, int gc, int full) {
-        return new Preset(id, "name " + id, mode, gamma, levels, gc, full);
+        return new Preset(id, "name " + id, mode, "diffusion", gamma, levels, gc, full);
+    }
+
+    private static Preset preset(String id, String mode, String dither) {
+        return new Preset(id, "name " + id, mode, dither, false, "0 100 255", 20, 50);
     }
 
     private static void comparesEverySetting() {
@@ -57,8 +61,17 @@ public final class PresetTest {
                 && !updated.gamma && updated.gc == 0 && updated.full == 0, "update keeps id and name");
     }
 
+    private static void comparesDitherOnlyInSpeed() {
+        check(!preset("a", "speed", "blue").sameSettings(preset("b", "speed", "diffusion")), "dither differs in Speed");
+        check(preset("a", "speed", "blue").sameSettings(preset("b", "speed", "blue")), "same dither in Speed");
+        check(preset("a", "regal", "blue").sameSettings(preset("b", "regal", "diffusion")), "dither ignored in Regal");
+        Preset updated = preset("a", "regal", "diffusion").withSettingsOf(preset("x", "speed", "bayer16"));
+        check(updated.dither.equals("bayer16") && updated.withName("n").dither.equals("bayer16"), "dither copied");
+    }
+
     public static void main(String[] args) {
         comparesEverySetting();
+        comparesDitherOnlyInSpeed();
         ignoresLevelsWhileGammaIsOff();
         findsTheFirstMatch();
         keepsIdAndNameWhereItShould();

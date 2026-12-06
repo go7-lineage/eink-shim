@@ -23,7 +23,7 @@ final class Presets {
         if (order.isEmpty()) return list;
         for (String id : order.split(",")) {
             list.add(new Preset(id, p.getString(id + ".name", ""), p.getString(id + ".mode", "normal"),
-                    p.getBoolean(id + ".gamma", false), p.getString(id + ".levels", Levels.DEFAULT.format()),
+                    p.getString(id + ".dither", "diffusion"), p.getBoolean(id + ".gamma", false), p.getString(id + ".levels", Levels.DEFAULT.format()),
                     p.getInt(id + ".gc", 20), full(p, id)));
         }
         return list;
@@ -36,6 +36,7 @@ final class Presets {
             order.add(p.id);
             e.putString(p.id + ".name", p.name)
                     .putString(p.id + ".mode", p.mode)
+                    .putString(p.id + ".dither", p.dither)
                     .putBoolean(p.id + ".gamma", p.gamma)
                     .putString(p.id + ".levels", p.levels)
                     .putInt(p.id + ".gc", p.gc)
@@ -50,8 +51,8 @@ final class Presets {
     }
 
     static Preset current(String id, String name) {
-        return new Preset(id, name, Props.MODES[Props.mode()], Props.gammaOn(), Props.levels().format(),
-                Props.gcInterval(), Props.bigRedraw());
+        return new Preset(id, name, Props.MODES[Props.mode()], Props.DITHERS[Props.dither()], Props.gammaOn(),
+                Props.levels().format(), Props.gcInterval(), Props.bigRedraw());
     }
 
     static Preset create(String name) {
@@ -67,6 +68,8 @@ final class Presets {
         Props.setLevels(Levels.parse(p.levels));
         Props.setGcInterval(p.gc);
         Props.setBigRedraw(p.full);
+        int dither = Arrays.asList(Props.DITHERS).indexOf(p.dither);
+        if (dither >= 0) Props.setDither(dither);
         int mode = Arrays.asList(Props.MODES).indexOf(p.mode);
         if (mode >= 0) Props.setMode(c, mode);
     }
@@ -74,6 +77,10 @@ final class Presets {
     static String describe(Context c, Preset p) {
         int mode = Arrays.asList(Props.MODES).indexOf(p.mode);
         String name = mode >= 0 ? c.getString(Props.MODE_NAMES[mode]) : p.mode;
+        int dither = Arrays.asList(Props.DITHERS).indexOf(p.dither);
+        if (p.mode.equals("speed") && dither >= 0) {
+            name = c.getString(R.string.preset_mode_dither, name, c.getString(Props.DITHER_NAMES[dither]));
+        }
         String gamma = p.gamma
                 ? c.getString(R.string.preset_gamma_on, Levels.gammaLabel(Levels.parse(p.levels).gamma))
                 : c.getString(R.string.preset_gamma_off);

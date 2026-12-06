@@ -6,15 +6,17 @@ final class Preset {
     final String id;
     final String name;
     final String mode;
+    final String dither;
     final boolean gamma;
     final String levels;
     final int gc;
     final int full;
 
-    Preset(String id, String name, String mode, boolean gamma, String levels, int gc, int full) {
+    Preset(String id, String name, String mode, String dither, boolean gamma, String levels, int gc, int full) {
         this.id = id;
         this.name = name;
         this.mode = mode;
+        this.dither = dither;
         this.gamma = gamma;
         this.levels = levels;
         this.gc = gc;
@@ -22,16 +24,16 @@ final class Preset {
     }
 
     boolean sameSettings(Preset o) {
-        return mode.equals(o.mode) && gamma == o.gamma && (!gamma || levels.equals(o.levels)) && gc == o.gc
-                && full == o.full;
+        return mode.equals(o.mode) && (!mode.equals("speed") || dither.equals(o.dither)) && gamma == o.gamma
+                && (!gamma || levels.equals(o.levels)) && gc == o.gc && full == o.full;
     }
 
     Preset withName(String n) {
-        return new Preset(id, n, mode, gamma, levels, gc, full);
+        return new Preset(id, n, mode, dither, gamma, levels, gc, full);
     }
 
     Preset withSettingsOf(Preset o) {
-        return new Preset(id, name, o.mode, o.gamma, o.levels, o.gc, o.full);
+        return new Preset(id, name, o.mode, o.dither, o.gamma, o.levels, o.gc, o.full);
     }
 
     static int find(List<Preset> presets, Preset current) {

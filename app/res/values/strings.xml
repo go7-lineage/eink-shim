@@ -10,7 +10,7 @@
     <string name="tile_already_added">This tile is already in Quick Settings</string>
     <string name="presets_title">Presets</string>
     <string name="presets_none">None saved</string>
-    <string name="presets_footer">A preset saves the refresh mode, gamma correction and ghosting settings. The Preset tile in Quick Settings switches between presets.</string>
+    <string name="presets_footer">A preset saves the refresh mode, dithering, gamma correction and ghosting settings. The Preset tile in Quick Settings switches between presets.</string>
     <string name="preset_tile_label">Preset</string>
     <string name="done">Done</string>
     <string name="preset_title">Preset</string>
@@ -20,6 +20,7 @@
     <string name="preset_default_name">Preset %d</string>
     <string name="preset_edit">Edit %s</string>
     <string name="preset_summary">%1$s · %2$s · %3$s</string>
+    <string name="preset_mode_dither">%1$s (%2$s)</string>
     <string name="preset_gamma_on">gamma %s</string>
     <string name="preset_gamma_off">gamma off</string>
     <string name="preset_gc">full refresh after %d</string>

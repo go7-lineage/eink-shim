@@ -25,6 +25,10 @@ final class Props {
     };
 
     static final String[] DITHERS = { "bayer16", "bayer", "blue16", "blue", "diffusion" };
+    static final int[] DITHER_NAMES = {
+        R.string.dither_bayer16, R.string.dither_bayer, R.string.dither_blue16, R.string.dither_blue,
+        R.string.dither_diffusion,
+    };
 
     private Props() {
     }
