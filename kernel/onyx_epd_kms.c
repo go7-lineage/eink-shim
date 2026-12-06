@@ -281,12 +281,24 @@ static void epd_crtc_atomic_flush(struct drm_crtc *crtc, struct drm_atomic_state
 	}
 }
 
+static void epd_touch_wake(struct onyx_epd *p, bool on)
+{
+	if (p->touch && device_can_wakeup(p->touch))
+		device_set_wakeup_enable(p->touch, on);
+}
+
+static void epd_crtc_atomic_enable(struct drm_crtc *crtc, struct drm_atomic_state *state)
+{
+	epd_touch_wake(to_epd(crtc->dev), true);
+}
+
 static void epd_crtc_atomic_disable(struct drm_crtc *crtc, struct drm_atomic_state *state)
 {
 	struct onyx_epd *p = to_epd(crtc->dev);
 	struct epd_request r;
 	int idx;
 
+	epd_touch_wake(p, false);
 	if (!drm_dev_enter(crtc->dev, &idx))
 		return;
 	mutex_lock(&p->in_lock);
@@ -304,6 +316,7 @@ static void epd_crtc_atomic_disable(struct drm_crtc *crtc, struct drm_atomic_sta
 static const struct drm_crtc_helper_funcs epd_crtc_helper_funcs = {
 	.atomic_check = drm_crtc_helper_atomic_check,
 	.atomic_flush = epd_crtc_atomic_flush,
+	.atomic_enable = epd_crtc_atomic_enable,
 	.atomic_disable = epd_crtc_atomic_disable,
 };
 

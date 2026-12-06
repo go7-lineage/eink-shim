@@ -361,6 +361,26 @@ static int epd_link_tcon(struct device *dev)
 	return epd_link_supplier(dev, tcon ? &tcon->dev : NULL);
 }
 
+static void epd_put_device(void *data)
+{
+	put_device(data);
+}
+
+static int epd_find_touch(struct device *dev, struct onyx_epd *p)
+{
+	struct device_node *np = of_parse_phandle(dev->of_node, "onyx,touchscreen", 0);
+	struct i2c_client *touch;
+
+	if (!np)
+		return 0;
+	touch = of_find_i2c_device_by_node(np);
+	of_node_put(np);
+	if (!touch)
+		return -EPROBE_DEFER;
+	p->touch = &touch->dev;
+	return devm_add_action_or_reset(dev, epd_put_device, p->touch);
+}
+
 static int epd_link_output(struct device *dev, struct device_node *dsi_np)
 {
 	struct device_node *panel_np = of_graph_get_remote_node(dsi_np, 1, 0);
@@ -420,6 +440,9 @@ static int onyx_epd_probe(struct platform_device *pdev)
 	ret = epd_link_tcon(dev);
 	if (ret)
 		return dev_err_probe(dev, ret, "onyx,tcon\n");
+	ret = epd_find_touch(dev, p);
+	if (ret)
+		return dev_err_probe(dev, ret, "onyx,touchscreen\n");
 	ret = epd_power_init(p);
 	if (ret)
 		return ret;

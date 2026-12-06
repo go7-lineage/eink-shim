@@ -85,6 +85,7 @@ struct onyx_epd {
 	int tick_cpu;
 
 	struct device_node *dsi_np;
+	struct device *touch;
 	struct drm_client_dev client;
 	bool client_ok;
 	struct mutex link_lock;
