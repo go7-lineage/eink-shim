@@ -9,9 +9,9 @@ final class Preset {
     final boolean gamma;
     final String levels;
     final int gc;
-    final boolean full;
+    final int full;
 
-    Preset(String id, String name, String mode, boolean gamma, String levels, int gc, boolean full) {
+    Preset(String id, String name, String mode, boolean gamma, String levels, int gc, int full) {
         this.id = id;
         this.name = name;
         this.mode = mode;

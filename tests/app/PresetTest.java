@@ -18,42 +18,43 @@ public final class PresetTest {
         }
     }
 
-    private static Preset preset(String id, String mode, boolean gamma, String levels, int gc, boolean full) {
+    private static Preset preset(String id, String mode, boolean gamma, String levels, int gc, int full) {
         return new Preset(id, "name " + id, mode, gamma, levels, gc, full);
     }
 
     private static void comparesEverySetting() {
-        Preset a = preset("a", "regal", true, "16 140 240", 10, true);
-        check(a.sameSettings(preset("x", "regal", true, "16 140 240", 10, true)), "same settings, other id");
-        check(!a.sameSettings(preset("a", "normal", true, "16 140 240", 10, true)), "mode differs");
-        check(!a.sameSettings(preset("a", "regal", false, "16 140 240", 10, true)), "gamma differs");
-        check(!a.sameSettings(preset("a", "regal", true, "16 150 240", 10, true)), "levels differ");
-        check(!a.sameSettings(preset("a", "regal", true, "16 140 240", 20, true)), "gc differs");
-        check(!a.sameSettings(preset("a", "regal", true, "16 140 240", 10, false)), "full differs");
+        Preset a = preset("a", "regal", true, "16 140 240", 10, 50);
+        check(a.sameSettings(preset("x", "regal", true, "16 140 240", 10, 50)), "same settings, other id");
+        check(!a.sameSettings(preset("a", "normal", true, "16 140 240", 10, 50)), "mode differs");
+        check(!a.sameSettings(preset("a", "regal", false, "16 140 240", 10, 50)), "gamma differs");
+        check(!a.sameSettings(preset("a", "regal", true, "16 150 240", 10, 50)), "levels differ");
+        check(!a.sameSettings(preset("a", "regal", true, "16 140 240", 20, 50)), "gc differs");
+        check(!a.sameSettings(preset("a", "regal", true, "16 140 240", 10, 0)), "full differs");
+        check(!a.sameSettings(preset("a", "regal", true, "16 140 240", 10, 25)), "full threshold differs");
     }
 
     private static void ignoresLevelsWhileGammaIsOff() {
-        Preset off = preset("a", "normal", false, "0 100 255", 20, true);
-        check(off.sameSettings(preset("b", "normal", false, "16 140 240", 20, true)), "levels ignored when off");
-        check(!off.sameSettings(preset("b", "normal", true, "0 100 255", 20, true)), "gamma on vs off");
+        Preset off = preset("a", "normal", false, "0 100 255", 20, 50);
+        check(off.sameSettings(preset("b", "normal", false, "16 140 240", 20, 50)), "levels ignored when off");
+        check(!off.sameSettings(preset("b", "normal", true, "0 100 255", 20, 50)), "gamma on vs off");
     }
 
     private static void findsTheFirstMatch() {
-        List<Preset> list = Arrays.asList(preset("a", "speed", false, "0 100 255", 0, true),
-                preset("b", "regal", false, "0 100 255", 10, true), preset("c", "regal", false, "0 100 255", 10, true));
-        check(Preset.find(list, preset("", "regal", false, "0 100 255", 10, true)) == 1, "first of two matches");
-        check(Preset.find(list, preset("", "night", false, "0 100 255", 10, true)) == -1, "no match");
+        List<Preset> list = Arrays.asList(preset("a", "speed", false, "0 100 255", 0, 50),
+                preset("b", "regal", false, "0 100 255", 10, 50), preset("c", "regal", false, "0 100 255", 10, 50));
+        check(Preset.find(list, preset("", "regal", false, "0 100 255", 10, 50)) == 1, "first of two matches");
+        check(Preset.find(list, preset("", "night", false, "0 100 255", 10, 50)) == -1, "no match");
         check(Preset.indexOfId(list, "c") == 2, "index of id");
         check(Preset.indexOfId(list, "z") == -1, "unknown id");
     }
 
     private static void keepsIdAndNameWhereItShould() {
-        Preset a = preset("a", "regal", true, "16 140 240", 10, true);
+        Preset a = preset("a", "regal", true, "16 140 240", 10, 50);
         Preset renamed = a.withName("Reading");
         check(renamed.id.equals("a") && renamed.name.equals("Reading") && renamed.sameSettings(a), "rename");
-        Preset updated = a.withSettingsOf(preset("x", "speed", false, "0 100 255", 0, false));
+        Preset updated = a.withSettingsOf(preset("x", "speed", false, "0 100 255", 0, 0));
         check(updated.id.equals("a") && updated.name.equals("name a") && updated.mode.equals("speed")
-                && !updated.gamma && updated.gc == 0 && !updated.full, "update keeps id and name");
+                && !updated.gamma && updated.gc == 0 && updated.full == 0, "update keeps id and name");
     }
 
     public static void main(String[] args) {

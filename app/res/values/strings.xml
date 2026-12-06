@@ -42,7 +42,8 @@
     <string name="ghosting_title">Ghosting</string>
     <string name="gc_title">Full refresh</string>
     <string name="full_title">Clean redraw after big changes</string>
-    <string name="full_summary">Speed mode only. Redraws the whole screen once most of it has changed</string>
+    <string name="full_summary">%s · Speed mode only</string>
+    <string name="full_custom">When %d%% of the screen changes</string>
     <string name="flash_title">Refresh screen now</string>
     <string name="flash_summary">Redraws the whole screen once to clear ghosting</string>
     <string name="mode_footer">The E-Ink tile in Quick Settings also switches between these modes.</string>

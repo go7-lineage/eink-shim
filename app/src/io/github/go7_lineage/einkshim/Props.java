@@ -75,12 +75,12 @@ final class Props {
         set(GC, Integer.toString(interval));
     }
 
-    static boolean bigRedraw() {
-        return SystemProperties.getInt(FULL, 50) > 0;
+    static int bigRedraw() {
+        return Math.max(0, SystemProperties.getInt(FULL, 50));
     }
 
-    static void setBigRedraw(boolean on) {
-        set(FULL, on ? "50" : "0");
+    static void setBigRedraw(int pct) {
+        set(FULL, Integer.toString(pct));
     }
 
     private static void set(String key, String value) {

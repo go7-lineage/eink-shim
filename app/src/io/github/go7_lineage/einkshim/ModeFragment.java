@@ -6,7 +6,6 @@ import android.view.View;
 
 import androidx.preference.ListPreference;
 import androidx.preference.Preference;
-import androidx.preference.SwitchPreferenceCompat;
 
 import com.android.settingslib.widget.SelectorWithWidgetPreference;
 import com.android.settingslib.widget.SettingsBasePreferenceFragment;
@@ -20,7 +19,7 @@ public class ModeFragment extends SettingsBasePreferenceFragment
     private final SelectorWithWidgetPreference[] modes =
             new SelectorWithWidgetPreference[Props.MODES.length];
     private ListPreference gc;
-    private SwitchPreferenceCompat full;
+    private ListPreference full;
 
     @Override
     public void onCreatePreferences(Bundle state, String rootKey) {
@@ -33,6 +32,14 @@ public class ModeFragment extends SettingsBasePreferenceFragment
         gc.setSummaryProvider(ListPreference.SimpleSummaryProvider.getInstance());
         gc.setOnPreferenceChangeListener(this);
         full = findPreference("full");
+        full.setSummaryProvider(p -> {
+            if (full.getValue() == null) return null;
+            int pct = Integer.parseInt(full.getValue());
+            if (pct == 0) return full.getEntries()[0];
+            CharSequence entry = full.getEntry();
+            return getString(R.string.full_summary,
+                    entry != null ? entry : getString(R.string.full_custom, pct));
+        });
         full.setOnPreferenceChangeListener(this);
         Preference flash = findPreference("flash");
         flash.setOnPreferenceClickListener(p -> {
@@ -56,7 +63,7 @@ public class ModeFragment extends SettingsBasePreferenceFragment
             modes[i].setChecked(i == mode);
         }
         gc.setValue(Integer.toString(Props.gcInterval()));
-        full.setChecked(Props.bigRedraw());
+        full.setValue(Integer.toString(Props.bigRedraw()));
     }
 
     @Override
@@ -72,7 +79,7 @@ public class ModeFragment extends SettingsBasePreferenceFragment
         if (p == gc) {
             Props.setGcInterval(Integer.parseInt((String) value));
         } else {
-            Props.setBigRedraw((Boolean) value);
+            Props.setBigRedraw(Integer.parseInt((String) value));
         }
         return true;
     }

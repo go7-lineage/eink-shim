@@ -24,7 +24,7 @@ final class Presets {
         for (String id : order.split(",")) {
             list.add(new Preset(id, p.getString(id + ".name", ""), p.getString(id + ".mode", "normal"),
                     p.getBoolean(id + ".gamma", false), p.getString(id + ".levels", Levels.DEFAULT.format()),
-                    p.getInt(id + ".gc", 20), p.getBoolean(id + ".full", true)));
+                    p.getInt(id + ".gc", 20), full(p, id)));
         }
         return list;
     }
@@ -39,9 +39,14 @@ final class Presets {
                     .putBoolean(p.id + ".gamma", p.gamma)
                     .putString(p.id + ".levels", p.levels)
                     .putInt(p.id + ".gc", p.gc)
-                    .putBoolean(p.id + ".full", p.full);
+                    .putInt(p.id + ".big", p.full);
         }
         e.putString(ORDER, order.toString()).apply();
+    }
+
+    private static int full(SharedPreferences p, String id) {
+        if (p.contains(id + ".big")) return p.getInt(id + ".big", 50);
+        return p.getBoolean(id + ".full", true) ? 50 : 0;
     }
 
     static Preset current(String id, String name) {

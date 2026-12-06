@@ -42,10 +42,12 @@
             android:entryValues="@array/gc_values"
             android:persistent="false" />
 
-        <SwitchPreferenceCompat
+        <ListPreference
             android:key="full"
             android:title="@string/full_title"
-            android:summary="@string/full_summary"
+            android:dialogTitle="@string/full_title"
+            android:entries="@array/full_entries"
+            android:entryValues="@array/full_values"
             android:persistent="false" />
 
         <Preference
