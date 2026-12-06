@@ -77,9 +77,9 @@ public class ModeFragment extends SettingsBasePreferenceFragment
     @Override
     public boolean onPreferenceChange(Preference p, Object value) {
         if (p == gc) {
-            Props.setGcInterval(Integer.parseInt((String) value));
+            Props.setGcInterval(requireContext(), Integer.parseInt((String) value));
         } else {
-            Props.setBigRedraw(Integer.parseInt((String) value));
+            Props.setBigRedraw(requireContext(), Integer.parseInt((String) value));
         }
         return true;
     }

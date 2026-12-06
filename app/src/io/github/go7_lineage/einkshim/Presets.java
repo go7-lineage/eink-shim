@@ -43,6 +43,7 @@ final class Presets {
                     .putInt(p.id + ".big", p.full);
         }
         e.putString(ORDER, order.toString()).apply();
+        Tiles.refresh(c);
     }
 
     private static int full(SharedPreferences p, String id) {
@@ -64,12 +65,12 @@ final class Presets {
     }
 
     static void apply(Context c, Preset p) {
-        Props.setGammaOn(p.gamma);
-        Props.setLevels(Levels.parse(p.levels));
-        Props.setGcInterval(p.gc);
-        Props.setBigRedraw(p.full);
+        Props.setGammaOn(c, p.gamma);
+        Props.setLevels(c, Levels.parse(p.levels));
+        Props.setGcInterval(c, p.gc);
+        Props.setBigRedraw(c, p.full);
         int dither = Arrays.asList(Props.DITHERS).indexOf(p.dither);
-        if (dither >= 0) Props.setDither(dither);
+        if (dither >= 0) Props.setDither(c, dither);
         int mode = Arrays.asList(Props.MODES).indexOf(p.mode);
         if (mode >= 0) Props.setMode(c, mode);
     }

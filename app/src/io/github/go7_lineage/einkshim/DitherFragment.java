@@ -58,7 +58,7 @@ public class DitherFragment extends SettingsBasePreferenceFragment
     @Override
     public void onRadioButtonClicked(SelectorWithWidgetPreference p) {
         for (int i = 0; i < patterns.length; i++) {
-            if (patterns[i] == p) Props.setDither(i);
+            if (patterns[i] == p) Props.setDither(requireContext(), i);
         }
         load();
         preview.redraw();

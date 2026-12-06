@@ -11,7 +11,7 @@ public class GammaTile extends TileService {
 
     @Override
     public void onClick() {
-        Props.setGammaOn(!Props.gammaOn());
+        Props.setGammaOn(this, !Props.gammaOn());
         show();
     }
 

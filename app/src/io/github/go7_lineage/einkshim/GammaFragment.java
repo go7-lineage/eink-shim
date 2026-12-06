@@ -62,7 +62,7 @@ public class GammaFragment extends SettingsBasePreferenceFragment
     @Override
     public boolean onPreferenceChange(Preference p, Object value) {
         if (p == gamma) {
-            Props.setGammaOn((Boolean) value);
+            Props.setGammaOn(requireContext(), (Boolean) value);
             return true;
         }
         int v = (Integer) value;
@@ -73,7 +73,7 @@ public class GammaFragment extends SettingsBasePreferenceFragment
         } else {
             levels = levels.withWhite(Levels.whiteFromProgress(v));
         }
-        Props.setLevels(levels);
+        Props.setLevels(requireContext(), levels);
         showLevels();
         return true;
     }

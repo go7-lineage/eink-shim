@@ -37,16 +37,16 @@ final class Props {
         return "1".equals(SystemProperties.get(GAMMA, "0"));
     }
 
-    static void setGammaOn(boolean on) {
-        set(GAMMA, on ? "1" : "0");
+    static void setGammaOn(Context c, boolean on) {
+        set(c, GAMMA, on ? "1" : "0");
     }
 
     static Levels levels() {
         return Levels.parse(SystemProperties.get(LEVELS, ""));
     }
 
-    static void setLevels(Levels l) {
-        set(LEVELS, l.format());
+    static void setLevels(Context c, Levels l) {
+        set(c, LEVELS, l.format());
     }
 
     static int mode() {
@@ -58,7 +58,7 @@ final class Props {
     }
 
     static void setMode(Context c, int mode) {
-        set(MODE, MODES[mode]);
+        set(c, MODE, MODES[mode]);
         syncFrameRate(c);
     }
 
@@ -78,16 +78,16 @@ final class Props {
         return SystemProperties.getInt(GC, 20);
     }
 
-    static void setGcInterval(int interval) {
-        set(GC, Integer.toString(interval));
+    static void setGcInterval(Context c, int interval) {
+        set(c, GC, Integer.toString(interval));
     }
 
     static int bigRedraw() {
         return Math.max(0, SystemProperties.getInt(FULL, 50));
     }
 
-    static void setBigRedraw(int pct) {
-        set(FULL, Integer.toString(pct));
+    static void setBigRedraw(Context c, int pct) {
+        set(c, FULL, Integer.toString(pct));
     }
 
     static int dither() {
@@ -95,15 +95,16 @@ final class Props {
         return i >= 0 ? i : Arrays.asList(DITHERS).indexOf("diffusion");
     }
 
-    static void setDither(int dither) {
-        set(DITHER, DITHERS[dither]);
+    static void setDither(Context c, int dither) {
+        set(c, DITHER, DITHERS[dither]);
     }
 
-    private static void set(String key, String value) {
+    private static void set(Context c, String key, String value) {
         try {
             SystemProperties.set(key, value);
         } catch (RuntimeException e) {
             Log.e(TAG, "Could not set " + key, e);
         }
+        Tiles.refresh(c);
     }
 }
