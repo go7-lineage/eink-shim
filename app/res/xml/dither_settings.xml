@@ -53,17 +53,6 @@
         android:summary="@string/flash_summary"
         android:persistent="false" />
 
-    <PreferenceCategory
-        android:key="other"
-        android:title="@string/dither_other">
-
-        <SwitchPreferenceCompat
-            android:key="anim"
-            android:title="@string/dither_anim"
-            android:summary="@string/dither_anim_summary"
-            android:persistent="false" />
-    </PreferenceCategory>
-
     <com.android.settingslib.widget.FooterPreference
         android:key="footer"
         android:title="@string/dither_footer"

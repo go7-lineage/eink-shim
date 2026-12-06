@@ -3,7 +3,6 @@ package io.github.go7_lineage.einkshim;
 import android.os.Bundle;
 
 import androidx.preference.Preference;
-import androidx.preference.SwitchPreferenceCompat;
 
 import com.android.settingslib.widget.SelectorWithWidgetPreference;
 import com.android.settingslib.widget.SettingsBasePreferenceFragment;
@@ -18,7 +17,6 @@ public class DitherFragment extends SettingsBasePreferenceFragment
             new SelectorWithWidgetPreference[Props.DITHERS.length];
     private DitherPreviewPreference preview;
     private Preference speed;
-    private SwitchPreferenceCompat anim;
 
     @Override
     public void onCreatePreferences(Bundle state, String rootKey) {
@@ -40,11 +38,6 @@ public class DitherFragment extends SettingsBasePreferenceFragment
             Screen.refresh(requireView());
             return true;
         });
-        anim = findPreference("anim");
-        anim.setOnPreferenceChangeListener((p, value) -> {
-            Props.setAnimDither((Boolean) value);
-            return true;
-        });
     }
 
     @Override
@@ -59,7 +52,6 @@ public class DitherFragment extends SettingsBasePreferenceFragment
         for (int i = 0; i < patterns.length; i++) {
             patterns[i].setChecked(i == dither);
         }
-        anim.setChecked(Props.animDither());
         speed.setVisible(Props.mode() != SPEED);
     }
 

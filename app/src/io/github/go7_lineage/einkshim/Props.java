@@ -15,7 +15,6 @@ final class Props {
     private static final String GC = "persist.vendor.eink_shim.gc";
     private static final String FULL = "persist.vendor.eink_shim.full";
     private static final String DITHER = "persist.vendor.eink_shim.dither";
-    private static final String ANIM_DITHER = "persist.vendor.eink_shim.anim_dither";
     // PEAK_REFRESH_RATE, hidden
     private static final String PEAK_REFRESH_RATE = "peak_refresh_rate";
 
@@ -94,14 +93,6 @@ final class Props {
 
     static void setDither(int dither) {
         set(DITHER, DITHERS[dither]);
-    }
-
-    static boolean animDither() {
-        return SystemProperties.getInt(ANIM_DITHER, 0) > 0;
-    }
-
-    static void setAnimDither(boolean on) {
-        set(ANIM_DITHER, on ? "1" : "0");
     }
 
     private static void set(String key, String value) {

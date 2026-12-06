@@ -64,8 +64,5 @@ on property:persist.vendor.eink_shim.dither=blue
 on property:persist.vendor.eink_shim.dither=diffusion
     write /sys/module/onyx_epd/parameters/y1_ordered 0
 
-on property:persist.vendor.eink_shim.anim_dither=*
-    write /sys/module/onyx_epd/parameters/fast_dither ${persist.vendor.eink_shim.anim_dither}
-
 on shutdown
     write /sys/devices/virtual/sepdc/debug/shutdown 1
