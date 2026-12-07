@@ -9,9 +9,7 @@ on early-boot
     # before class hal (the composer) starts
     exec_start vendor.eink-drm-card
 
-    # e-ink: /dev/ebc (full refreshes, ebcsend) and the onyx-epd UI policy settings (sepdc/debug)
-    chown system system /dev/ebc
-    chmod 0660 /dev/ebc
+    # e-ink: the onyx-epd UI policy settings (sepdc/debug)
     chown system system /sys/devices/virtual/sepdc/debug/cut_frame_num
     chmod 0660 /sys/devices/virtual/sepdc/debug/cut_frame_num
     chown system system /sys/devices/virtual/sepdc/debug/ui_mode

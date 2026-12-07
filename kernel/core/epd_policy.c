@@ -9,22 +9,6 @@
 #define M_A2	EPD_MODE_A2
 #define M_AUTO	0xff
 
-bool epd_request_clip(struct epd_request *r, s32 left, s32 top, s32 width, s32 height, u32 w, u32 h)
-{
-	s64 x0 = left > 0 ? left : 0, y0 = top > 0 ? top : 0;
-	s64 x1 = (s64)left + width, y1 = (s64)top + height;
-
-	x1 = x1 < (s64)w ? x1 : (s64)w;
-	y1 = y1 < (s64)h ? y1 : (s64)h;
-	if (x0 >= x1 || y0 >= y1)
-		return false;
-	r->left = (u16)x0;
-	r->top = (u16)y0;
-	r->width = (u16)(x1 - x0);
-	r->height = (u16)(y1 - y0);
-	return true;
-}
-
 void epd_policy_init(struct epd_policy *p, bool du_a2_clean)
 {
 	memset(p, 0, sizeof(*p));

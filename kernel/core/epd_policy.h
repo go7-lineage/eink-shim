@@ -38,7 +38,6 @@ struct epd_queue {
 	bool merge;
 };
 
-bool epd_request_clip(struct epd_request *r, s32 left, s32 top, s32 width, s32 height, u32 w, u32 h);
 void epd_policy_init(struct epd_policy *p, bool du_a2_clean);
 void epd_policy_apply(struct epd_policy *p, const struct epd_request *in, struct epd_decision *out);
 void epd_policy_apply_next(const struct epd_decision *first, const struct epd_request *in, struct epd_decision *out);

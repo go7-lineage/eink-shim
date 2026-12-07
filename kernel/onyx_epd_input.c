@@ -5,7 +5,6 @@
 #include <linux/dma-mapping.h>
 #include <linux/module.h>
 #include <linux/device.h>
-#include <linux/uaccess.h>
 #include <linux/vmalloc.h>
 
 #include <drm/drm_drv.h>
@@ -16,7 +15,6 @@
 #include <drm/drm_print.h>
 
 #include "onyx_epd_drv.h"
-#include "onyx_epd_uapi.h"
 
 static bool y1_ordered = true;
 module_param(y1_ordered, bool, 0644);
@@ -49,21 +47,6 @@ MODULE_PARM_DESC(settle_regal, "Regal/Night: redraw after fast frames with the m
 static bool fast_read = true;
 module_param(fast_read, bool, 0644);
 MODULE_PARM_DESC(fast_read, "read imported frames through a cached mapping");
-
-static bool epd_upd_to_req(const struct onyx_epdc_upd *u, struct epd_request *r)
-{
-	if ((u32)u->flag & (7u << 16) ||
-	    !epd_request_clip(r, u->left, u->top, u->width, u->height, EPD_W, EPD_H))
-		return false;
-	r->mode = u->waveform_mode;
-	r->update_mode = u->update_mode;
-	r->marker = u->update_marker;
-	r->flags = u->flag;
-	r->once = false;
-	r->no_clean = false;
-	r->jump = false;
-	return true;
-}
 
 static void epd_fbmap_drop(struct epd_fbmap *m)
 {
@@ -170,8 +153,7 @@ void epd_submit_drawn(struct onyx_epd *p, const struct epd_request *r, int n)
 void epd_submit_grey(struct onyx_epd *p, const struct epd_request *r, const u8 *grey)
 {
 	epd_convert_grey8(grey, EPD_W, p->pl.in, EPD_W, r->left, r->top, r->width, r->height, p->lut);
-	if (p->ui_ok)
-		epd_ui_invalidate(&p->ui);
+	epd_ui_invalidate(&p->ui);
 	epd_push(p, r, 1);
 }
 
@@ -189,16 +171,6 @@ void epd_start(struct onyx_epd *p)
 			drm_dbg(&p->drm, "update mode %d dropped: %d\n", d.upd.mode, ret);
 }
 
-void epd_request(struct onyx_epd *p, const struct onyx_epdc_upd *u, const u8 *rgba, u32 pitch, bool bgr)
-{
-	struct epd_request r;
-
-	if (epd_upd_to_req(u, &r)) {
-		epd_link_hint(p);
-		epd_submit(p, &r, 1, rgba, pitch, bgr);
-	}
-}
-
 u64 epd_now_ms(void)
 {
 	return ktime_to_ms(ktime_get());
@@ -210,8 +182,6 @@ void epd_set_cut(struct onyx_epd *p, u32 cut)
 	if (p->eng)
 		epd_engine_set_cut(p->eng, cut);
 }
-
-#define EBC_SEND_UPDATE		0x700c
 
 static int epd_resend(struct onyx_epd *p, const struct epd_request *r, int n)
 {
@@ -265,43 +235,6 @@ void epd_redraw(struct onyx_epd *p)
 	epd_resend(p, &r, 1);
 }
 
-static int ebc_open(struct inode *inode, struct file *f)
-{
-	struct onyx_epd *p = container_of(f->private_data, struct onyx_epd, misc);
-
-	drm_dev_get(&p->drm);
-	f->private_data = p;
-	return 0;
-}
-
-static int ebc_release(struct inode *inode, struct file *f)
-{
-	struct onyx_epd *p = f->private_data;
-
-	drm_dev_put(&p->drm);
-	return 0;
-}
-
-static long ebc_ioctl(struct file *f, unsigned int cmd, unsigned long arg)
-{
-	struct onyx_epd *p = f->private_data;
-	struct onyx_epdc_upd u;
-	struct epd_request r;
-	int idx, n, ret;
-
-	if (cmd != EBC_SEND_UPDATE)
-		return -ENOTTY;
-	if (copy_from_user(&u, (void __user *)arg, sizeof(u)))
-		return -EFAULT;
-	if (!drm_dev_enter(&p->drm, &idx))
-		return -ENODEV;
-	pm_wakeup_ws_event(p->ws, EPD_WAKE_MS, false);	/* stock: 0x2ee ms */
-	n = epd_upd_to_req(&u, &r) ? 1 : 0;
-	ret = epd_resend(p, &r, n);
-	drm_dev_exit(idx);
-	return ret;
-}
-
 void epd_ui_work(struct work_struct *work)
 {
 	struct onyx_epd *p = container_of(to_delayed_work(work), struct onyx_epd, ui_work);
@@ -322,15 +255,6 @@ void epd_ui_work(struct work_struct *work)
 		p->ui_rects += (u64)n;
 	}
 }
-
-const struct file_operations ebc_fops = {
-	.owner = THIS_MODULE,
-	.open = ebc_open,
-	.release = ebc_release,
-	.unlocked_ioctl = ebc_ioctl,
-	.compat_ioctl = ebc_ioctl,
-	.llseek = noop_llseek,
-};
 
 void epd_fbmap_free(void *data)
 {

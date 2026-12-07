@@ -2,7 +2,6 @@
 #ifndef ONYX_EPD_DRV_H
 #define ONYX_EPD_DRV_H
 
-#include <linux/miscdevice.h>
 #include <linux/mutex.h>
 #include <linux/notifier.h>
 #include <linux/spinlock.h>
@@ -24,7 +23,6 @@
 #include "core/epd_sleep.h"
 #include "core/epd_ui.h"
 
-struct onyx_epdc_upd;
 struct regmap;
 
 #define EPD_PMIC_NREGS	7
@@ -53,7 +51,6 @@ struct onyx_epd {
 	struct drm_crtc crtc;
 	struct drm_encoder encoder;
 	struct drm_connector connector;
-	struct drm_property *updates_prop;
 
 	struct mutex lock;
 	struct mutex in_lock;
@@ -68,7 +65,6 @@ struct onyx_epd {
 	u32 cut;
 
 	struct epd_ui ui;
-	bool ui_ok;
 	struct epd_ui_cfg ui_cfg;
 	struct epd_levels levels;
 	bool gamma_on;
@@ -129,7 +125,6 @@ struct onyx_epd {
 	int temp_err;
 	u64 frames;
 
-	struct miscdevice misc;
 	struct class *cls;
 	struct device *sysdev;
 	struct wakeup_source *ws;
@@ -145,11 +140,9 @@ static inline bool epd_output_ready(struct onyx_epd *p)
 	return smp_load_acquire(&p->client_ok);
 }
 
-extern bool epd_param_ui;
 extern bool epd_param_settle_full;
 extern bool epd_param_swap_rg;
 extern const struct drm_driver epd_drm_driver;
-extern const struct file_operations ebc_fops;
 extern const struct attribute_group *epd_groups[];
 
 void epd_stat(struct epd_stat *s, u64 t0);
@@ -181,7 +174,6 @@ void epd_submit(struct onyx_epd *p, const struct epd_request *r, int n, const u8
 void epd_submit_drawn(struct onyx_epd *p, const struct epd_request *r, int n);
 void epd_submit_grey(struct onyx_epd *p, const struct epd_request *r, const u8 *grey);
 void epd_start(struct onyx_epd *p);
-void epd_request(struct onyx_epd *p, const struct onyx_epdc_upd *u, const u8 *rgba, u32 pitch, bool bgr);
 void epd_redraw(struct onyx_epd *p);
 void epd_ui_work(struct work_struct *work);
 u64 epd_now_ms(void);

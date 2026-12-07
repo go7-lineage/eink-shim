@@ -16,8 +16,6 @@
 
 #include "kms_card.h"
 
-#define EBC_SEND_UPDATE	0x700c
-
 struct kms {
 	int fd;
 	uint32_t crtc, conn, plane, w, h, mode_blob;
@@ -30,10 +28,6 @@ struct req {
 	uint64_t vals[16];
 	uint32_t nobj, nprop;
 	bool overflow;
-};
-
-struct ebc_upd {
-	int32_t top, left, width, height, waveform_mode, update_mode, update_marker, temp, flag, reserved;
 };
 
 static uint32_t prop_id(int fd, uint32_t obj, uint32_t type, const char *name)
@@ -171,18 +165,6 @@ static int cmd_frame(const struct kms *k, uint32_t grey)
 	return commit(k, &r, false);
 }
 
-static int cmd_ebc(const struct kms *k)
-{
-	struct ebc_upd u = { .width = (int32_t)k->w, .height = (int32_t)k->h, .waveform_mode = 2, .update_mode = 1 };
-	int fd = open("/dev/ebc", O_RDWR | O_CLOEXEC), ret;
-
-	if (fd < 0)
-		return -errno;
-	ret = ioctl(fd, EBC_SEND_UPDATE, &u) ? -errno : 0;
-	close(fd);
-	return ret;
-}
-
 static int setup(struct kms *k)
 {
 	uint32_t crtcs[4] = { 0 }, conns[4] = { 0 }, encs[4], fbs[4], planes[4] = { 0 };
@@ -255,8 +237,6 @@ static int run(const struct kms *k, const char *line)
 		return cmd_on(k);
 	if (!strcmp(line, "off"))
 		return cmd_off(k);
-	if (!strcmp(line, "ebc"))
-		return cmd_ebc(k);
 	if (strncmp(line, "frame ", 6) != 0)
 		return -EINVAL;
 	errno = 0;

@@ -7,7 +7,6 @@
 #include <linux/vmalloc.h>
 
 #include "onyx_epd_drv.h"
-#include "onyx_epd_uapi.h"
 #include "core/epd_pattern.h"
 
 static ssize_t cut_frame_num_show(struct device *dev, struct device_attribute *attr, char *buf)
@@ -73,7 +72,7 @@ static ssize_t status_show(struct device *dev, struct device_attribute *attr, ch
 	n += epd_temp_emit(p, buf, n);
 	n += sysfs_emit_at(buf, n,
 			   "ui %s: commits %llu, updates %llu, passes %llu, rects %llu, diff %u us (max %u), cached %llu",
-			   !p->ui_ok ? "unavailable" : epd_param_ui ? epd_ui_mode_name(p->ui_cfg.mode) : "off",
+			   epd_ui_mode_name(p->ui_cfg.mode),
 			   p->ui_frames, p->ui_updates, p->ui_passes, p->ui_rects, p->ui_us_last, p->ui_us_max,
 			   p->ui_cached);
 	n += sysfs_emit_at(buf, n, ", flashes %u (dropped %u)\n", flashes, flash_drops);
@@ -229,7 +228,7 @@ static DEVICE_ATTR_RW(ui_levels);
 static ssize_t test_pattern_store(struct device *dev, struct device_attribute *attr, const char *buf, size_t count)
 {
 	struct onyx_epd *p = dev_get_drvdata(dev);
-	struct onyx_epdc_upd u = { .width = EPD_W, .height = EPD_H, .waveform_mode = 2, .update_mode = 1 };
+	struct epd_request r = { .width = EPD_W, .height = EPD_H, .mode = 2, .update_mode = 1 };
 	char name[16];
 	int mode, n, pattern;
 	u32 *img;
@@ -238,7 +237,7 @@ static ssize_t test_pattern_store(struct device *dev, struct device_attribute *a
 	if (n < 1)
 		return -EINVAL;
 	if (n == 2)
-		u.waveform_mode = mode;
+		r.mode = mode;
 	pattern = epd_pattern_by_name(name);
 	if (pattern < 0)
 		return pattern;
@@ -247,7 +246,8 @@ static ssize_t test_pattern_store(struct device *dev, struct device_attribute *a
 		return -ENOMEM;
 	epd_pattern_fill(pattern, img, EPD_W, EPD_H);
 	mutex_lock(&p->in_lock);
-	epd_request(p, &u, (const u8 *)img, EPD_W * 4, false);
+	epd_link_hint(p);
+	epd_submit(p, &r, 1, (const u8 *)img, EPD_W * 4, false);
 	mutex_unlock(&p->in_lock);
 	wake_up(&p->wq);
 	vfree(img);
@@ -265,8 +265,6 @@ static ssize_t ui_flash_store(struct device *dev, struct device_attribute *attr,
 		return ret;
 	if (v != 1)
 		return -EINVAL;
-	if (!p->ui_ok)
-		return -ENODEV;
 	mutex_lock(&p->in_lock);
 	epd_ui_flash(&p->ui, epd_now_ms());
 	mutex_unlock(&p->in_lock);

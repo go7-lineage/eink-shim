@@ -465,12 +465,12 @@ static int onyx_epd_probe(struct platform_device *pdev)
 		return ret;
 	epd_frame_template(t, p->frame);
 	epd_frame_template(t, p->tmpl);
-	p->ui_ok = !epd_ui_init(&p->ui, EPD_W, EPD_H);
-	if (p->ui_ok) {
-		ret = devm_add_action_or_reset(dev, epd_ui_free, &p->ui);
-		if (ret)
-			return ret;
-	}
+	ret = epd_ui_init(&p->ui, EPD_W, EPD_H);
+	if (ret)
+		return ret;
+	ret = devm_add_action_or_reset(dev, epd_ui_free, &p->ui);
+	if (ret)
+		return ret;
 
 	ret = epd_modeset_init(p);
 	if (ret)
@@ -492,17 +492,10 @@ static int onyx_epd_probe(struct platform_device *pdev)
 	}
 	epd_thread_place(p->thread);
 
-	p->misc.minor = MISC_DYNAMIC_MINOR;
-	p->misc.name = "ebc";
-	p->misc.fops = &ebc_fops;
-	p->misc.parent = dev;
-	ret = misc_register(&p->misc);
-	if (ret)
-		goto err_thread;
 	p->cls = class_create("sepdc");
 	if (IS_ERR(p->cls)) {
 		ret = PTR_ERR(p->cls);
-		goto err_misc;
+		goto err_thread;
 	}
 	p->sysdev = device_create_with_groups(p->cls, NULL, 0, p, epd_groups, "debug");
 	if (IS_ERR(p->sysdev)) {
@@ -532,8 +525,6 @@ err_sysdev:
 	device_unregister(p->sysdev);
 err_cls:
 	class_destroy(p->cls);
-err_misc:
-	misc_deregister(&p->misc);
 err_thread:
 	kthread_stop(p->thread);
 	kthread_stop(p->out_thread);
@@ -551,7 +542,6 @@ static void onyx_epd_remove(struct platform_device *pdev)
 	unregister_pm_notifier(&p->pm_nb);
 	device_unregister(p->sysdev);
 	class_destroy(p->cls);
-	misc_deregister(&p->misc);
 	drm_dev_unplug(&p->drm);
 	cancel_delayed_work_sync(&p->setup);
 	cancel_delayed_work_sync(&p->ui_work);

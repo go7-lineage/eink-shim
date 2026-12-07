@@ -8,7 +8,6 @@
 #include <drm/drm_atomic.h>
 #include <drm/drm_atomic_helper.h>
 #include <drm/drm_crtc_helper.h>
-#include <drm/drm_damage_helper.h>
 #include <drm/drm_drv.h>
 #include <drm/drm_fourcc.h>
 #include <drm/drm_framebuffer.h>
@@ -18,15 +17,9 @@
 #include <drm/drm_managed.h>
 #include <drm/drm_modeset_helper_vtables.h>
 #include <drm/drm_probe_helper.h>
-#include <drm/drm_property.h>
 #include <drm/drm_vblank.h>
 
 #include "onyx_epd_drv.h"
-#include "onyx_epd_uapi.h"
-
-bool epd_param_ui = true;
-module_param_named(ui, epd_param_ui, bool, 0644);
-MODULE_PARM_DESC(ui, "refresh policy for commits without EPD_UPDATES");
 
 bool epd_param_settle_full;
 module_param_named(settle_full, epd_param_settle_full, bool, 0644);
@@ -44,16 +37,6 @@ static bool burst_a2;
 module_param(burst_a2, bool, 0644);
 MODULE_PARM_DESC(burst_a2, "Normal/Regal/Night: draw animations with fast A2 frames and a redraw after, as before, instead of jumps with the mode's waveform");
 
-struct onyx_plane_state {
-	struct drm_shadow_plane_state base;
-	struct drm_property_blob *updates;
-};
-
-static struct onyx_plane_state *to_onyx_plane_state(struct drm_plane_state *s)
-{
-	return container_of(to_drm_shadow_plane_state(s), struct onyx_plane_state, base);
-}
-
 static const u32 epd_formats[] = {
 	DRM_FORMAT_ABGR8888, DRM_FORMAT_XBGR8888, DRM_FORMAT_ARGB8888, DRM_FORMAT_XRGB8888,
 };
@@ -63,76 +46,11 @@ bool epd_fb_bgr(const struct drm_framebuffer *fb)
 	return fb->format->format == DRM_FORMAT_ARGB8888 || fb->format->format == DRM_FORMAT_XRGB8888;
 }
 
-static void epd_plane_reset(struct drm_plane *plane)
-{
-	struct onyx_plane_state *s;
-
-	if (plane->state) {
-		plane->funcs->atomic_destroy_state(plane, plane->state);
-		plane->state = NULL;
-	}
-	s = kzalloc(sizeof(*s), GFP_KERNEL);
-	if (s)
-		__drm_gem_reset_shadow_plane(plane, &s->base);
-}
-
-static struct drm_plane_state *epd_plane_duplicate(struct drm_plane *plane)
-{
-	struct onyx_plane_state *s;
-
-	if (!plane->state)
-		return NULL;
-	s = kzalloc(sizeof(*s), GFP_KERNEL);
-	if (!s)
-		return NULL;
-	__drm_gem_duplicate_shadow_plane_state(plane, &s->base);
-	s->updates = NULL;
-	return &s->base.base;
-}
-
-static void epd_plane_destroy_state(struct drm_plane *plane, struct drm_plane_state *state)
-{
-	struct onyx_plane_state *s = to_onyx_plane_state(state);
-
-	drm_property_blob_put(s->updates);
-	__drm_gem_destroy_shadow_plane_state(&s->base);
-	kfree(s);
-}
-
-static int epd_plane_set_property(struct drm_plane *plane, struct drm_plane_state *state,
-				  struct drm_property *property, u64 val)
-{
-	struct onyx_epd *p = to_epd(plane->dev);
-	struct onyx_plane_state *s = to_onyx_plane_state(state);
-	bool replaced;
-
-	if (property != p->updates_prop)
-		return -EINVAL;
-	return drm_property_replace_blob_from_id(plane->dev, &s->updates, val, -1,
-						 sizeof(struct onyx_epdc_upd), &replaced);
-}
-
-static int epd_plane_get_property(struct drm_plane *plane, const struct drm_plane_state *state,
-				  struct drm_property *property, u64 *val)
-{
-	struct onyx_epd *p = to_epd(plane->dev);
-	struct onyx_plane_state *s = to_onyx_plane_state((struct drm_plane_state *)state);
-
-	if (property != p->updates_prop)
-		return -EINVAL;
-	*val = s->updates ? s->updates->base.id : 0;
-	return 0;
-}
-
 static const struct drm_plane_funcs epd_plane_funcs = {
 	.update_plane = drm_atomic_helper_update_plane,
 	.disable_plane = drm_atomic_helper_disable_plane,
 	.destroy = drm_plane_cleanup,
-	.reset = epd_plane_reset,
-	.atomic_duplicate_state = epd_plane_duplicate,
-	.atomic_destroy_state = epd_plane_destroy_state,
-	.atomic_set_property = epd_plane_set_property,
-	.atomic_get_property = epd_plane_get_property,
+	DRM_GEM_SHADOW_PLANE_FUNCS,
 };
 
 static int epd_plane_atomic_check(struct drm_plane *plane, struct drm_atomic_state *state)
@@ -161,8 +79,7 @@ static void epd_plane_atomic_update(struct drm_plane *plane, struct drm_atomic_s
 {
 	struct onyx_epd *p = to_epd(plane->dev);
 	struct drm_plane_state *ps = drm_atomic_get_new_plane_state(state, plane);
-	struct drm_plane_state *old = drm_atomic_get_old_plane_state(state, plane);
-	struct onyx_plane_state *s = to_onyx_plane_state(ps);
+	struct drm_shadow_plane_state *s = to_drm_shadow_plane_state(ps);
 	struct drm_framebuffer *fb = ps->fb;
 	enum epd_sleep_action sf;
 	bool turning_on, grey;
@@ -174,7 +91,7 @@ static void epd_plane_atomic_update(struct drm_plane *plane, struct drm_atomic_s
 		return;
 	if (!drm_dev_enter(plane->dev, &idx))
 		goto out;
-	vaddr = s->base.data[0].vaddr;
+	vaddr = s->data[0].vaddr;
 	turning_on = epd_crtc_turning_on(state, ps->crtc);
 	if (!turning_on)
 		epd_link_hint(p);
@@ -194,19 +111,11 @@ static void epd_plane_atomic_update(struct drm_plane *plane, struct drm_atomic_s
 
 		epd_ui_gc_request(&r, EPD_W, EPD_H);
 		epd_submit(p, &r, 1, vaddr, fb->pitches[0], epd_fb_bgr(fb));
-		if (p->ui_ok && fb->format->cpp[0] == 4 && grey)
+		if (fb->format->cpp[0] == 4 && grey)
 			epd_ui_seed_grey(&p->ui, epd_now_ms());
-		else if (p->ui_ok && fb->format->cpp[0] == 4)
+		else if (fb->format->cpp[0] == 4)
 			epd_ui_seed(&p->ui, vaddr, fb->pitches[0], len, epd_now_ms());
-	} else if (s->updates) {
-		const struct onyx_epdc_upd *u = s->updates->data;
-		size_t i, n = min_t(size_t, s->updates->length / sizeof(*u), 8);
-
-		for (i = 0; i < n; i++)
-			epd_request(p, &u[i], vaddr, fb->pitches[0], epd_fb_bgr(fb));
-		if (p->ui_ok)
-			epd_ui_invalidate(&p->ui);
-	} else if (epd_param_ui && p->ui_ok) {
+	} else {
 		struct epd_request r[EPD_UI_MAX_RECTS];
 		int cut;
 
@@ -240,19 +149,6 @@ static void epd_plane_atomic_update(struct drm_plane *plane, struct drm_atomic_s
 			else
 				epd_submit(p, r, n, vaddr, fb->pitches[0], epd_fb_bgr(fb));
 			mod_delayed_work(system_unbound_wq, &p->ui_work, 0);
-		}
-	} else {
-		struct drm_atomic_helper_damage_iter iter;
-		struct drm_rect r;
-
-		drm_atomic_helper_damage_iter_init(&iter, old, ps);
-		drm_atomic_for_each_plane_damage(&iter, &r) {
-			struct onyx_epdc_upd u = {
-				.top = r.y1, .left = r.x1, .width = drm_rect_width(&r),
-				.height = drm_rect_height(&r), .waveform_mode = 0xff,
-			};
-
-			epd_request(p, &u, vaddr, fb->pitches[0], epd_fb_bgr(fb));
 		}
 	}
 unlock:
@@ -392,11 +288,6 @@ int epd_modeset_init(struct onyx_epd *p)
 	if (ret)
 		return ret;
 	drm_plane_helper_add(&p->plane, &epd_plane_helper_funcs);
-	drm_plane_enable_fb_damage_clips(&p->plane);
-	p->updates_prop = drm_property_create(drm, DRM_MODE_PROP_BLOB, "EPD_UPDATES", 0);
-	if (!p->updates_prop)
-		return -ENOMEM;
-	drm_object_attach_property(&p->plane.base, p->updates_prop, 0);
 
 	ret = drm_crtc_init_with_planes(drm, &p->crtc, &p->plane, NULL, &epd_crtc_funcs, NULL);
 	if (ret)

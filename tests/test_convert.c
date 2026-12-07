@@ -100,23 +100,10 @@ static unsigned int run_dither(int which, const struct size *s, bool *in_set, co
 
 	randomize(buf, sizeof(buf), 7 + s->w);
 	memset(err, 0, sizeof(err));
-	switch (which) {
-	case 0:
-		epd_dither_y1(buf, s->w, s->h, stride, err, 0xff, false);
-		break;
-	case 1:
+	if (which)
 		epd_dither_y1(buf, s->w, s->h, stride, err, 0x80, true);
-		break;
-	case 2:
-		epd_dither_y4(buf, s->w, s->h, stride, err);
-		break;
-	case 3:
-		epd_dither_y5(buf, s->w, s->h, stride, err);
-		break;
-	default:
-		epd_dither_flyd(buf, s->w, s->h, stride);
-		break;
-	}
+	else
+		epd_dither_y1(buf, s->w, s->h, stride, err, 0xff, false);
 	*in_set = true;
 	for (y = 0; y < s->h; y++)
 		for (x = 0; x < s->w; x++) {
@@ -142,10 +129,6 @@ static void check_dither(int which, const unsigned int *pins, const u8 *set, siz
 }
 
 static const u8 two_level[] = { 0, 0xff };
-static const u8 sixteen_level[] = { 0x00, 0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70,
-				    0x80, 0x90, 0xa0, 0xb0, 0xc0, 0xd0, 0xe0, 0xf0 };
-static const u8 y5_level[] = { 0, 36, 72, 108, 144, 180, 216, 252, 255 };
-static const u8 flyd_level[] = { 0, 0xf0 };
 
 TEST(convert_dither_y1_is_pinned)
 {
@@ -161,46 +144,23 @@ TEST(convert_dither_y1_grey_white_is_pinned)
 	check_dither(1, pins, two_level, sizeof(two_level));
 }
 
-TEST(convert_dither_y4_is_pinned)
-{
-	static const unsigned int pins[] = { 2632882901u, 3297039877u, 1538150877u, 955626081u, 2878535982u };
-
-	check_dither(2, pins, sixteen_level, sizeof(sixteen_level));
-}
-
-TEST(convert_dither_y5_is_pinned)
-{
-	static const unsigned int pins[] = { 1260002225u, 159354049u, 2831936189u, 3562617406u, 4009129963u };
-
-	check_dither(3, pins, y5_level, sizeof(y5_level));
-}
-
-TEST(convert_dither_flyd_is_pinned)
-{
-	static const unsigned int pins[] = { 2540091573u, 2455314181u, 1623213741u, 3160497169u, 3041127902u };
-
-	check_dither(4, pins, flyd_level, sizeof(flyd_level));
-}
-
 TEST(convert_dither_keeps_solid_black_and_white)
 {
 	static u8 buf[8 * 8];
 	static int err[3 * 8 + 12];
-	u32 flags[] = { 0x2000, 0x4000, 0x0008 }, i, k;
+	u32 k;
 
-	for (i = 0; i < ARRAY_LEN(flags); i++) {
-		memset(buf, 0, sizeof(buf));
-		CHECK_EQ(epd_dither(buf, 8, 8, 8, flags[i], err), 1);
-		for (k = 0; k < sizeof(buf); k++)
-			CHECK_EQ(buf[k], 0);
-		memset(buf, 0xff, sizeof(buf));
-		CHECK_EQ(epd_dither(buf, 8, 8, 8, flags[i], err), 1);
-		for (k = 0; k < sizeof(buf); k++)
-			CHECK(buf[k] >= 0xf0);
-	}
+	memset(buf, 0, sizeof(buf));
+	CHECK_EQ(epd_dither(buf, 8, 8, 8, 0x2000, err), 1);
+	for (k = 0; k < sizeof(buf); k++)
+		CHECK_EQ(buf[k], 0);
+	memset(buf, 0xff, sizeof(buf));
+	CHECK_EQ(epd_dither(buf, 8, 8, 8, 0x2000, err), 1);
+	for (k = 0; k < sizeof(buf); k++)
+		CHECK(buf[k] >= 0xf0);
 }
 
-TEST(convert_dither_flag_priority)
+TEST(convert_dither_is_y1_only)
 {
 	static u8 a[16 * 16], b[16 * 16];
 	static int err[3 * 16 + 12];
@@ -212,27 +172,7 @@ TEST(convert_dither_flag_priority)
 	epd_dither_y1(b, 16, 16, 16, err, 0xff, false);
 	CHECK_MEM(a, b, sizeof(a));
 
-	randomize(a, sizeof(a), 3);
-	memcpy(b, a, sizeof(b));
-	CHECK_EQ(epd_dither(a, 16, 16, 16, 0x4000 | 0x0800 | 0x0008, err), 1);
-	memset(err, 0, sizeof(err));
-	epd_dither_y4(b, 16, 16, 16, err);
-	CHECK_MEM(a, b, sizeof(a));
-
-	randomize(a, sizeof(a), 3);
-	memcpy(b, a, sizeof(b));
-	CHECK_EQ(epd_dither(a, 16, 16, 16, 0x0800 | 0x0008, err), 1);
-	epd_dither_flyd(b, 16, 16, 16);
-	CHECK_MEM(a, b, sizeof(a));
-
-	randomize(a, sizeof(a), 3);
-	memcpy(b, a, sizeof(b));
-	CHECK_EQ(epd_dither(a, 16, 16, 16, 0x0008, err), 1);
-	memset(err, 0, sizeof(err));
-	epd_dither_y5(b, 16, 16, 16, err);
-	CHECK_MEM(a, b, sizeof(a));
-
-	CHECK_EQ(epd_dither(a, 16, 16, 16, 0x1000, err), 0);
+	CHECK_EQ(epd_dither(a, 16, 16, 16, 0x4000 | 0x0800 | 0x0008 | 0x1000, err), 0);
 	CHECK_MEM(a, b, sizeof(a));
 }
 
@@ -472,20 +412,13 @@ TEST(quantize_update_picks_the_dither_by_flag)
 	CHECK_MEM(grey, want, sizeof(grey));
 
 	memcpy(grey, src, sizeof(src));
-	memcpy(want, src, sizeof(src));
-	memset(err2, 0, sizeof(err2));
-	CHECK(epd_quantize_update(grey, 16, 0, 0, 16, 8, 0x4000 | EPD_CONV_Y1_ORDERED, err));
-	epd_dither_y4(want, 16, 8, 16, err2);
-	CHECK_MEM(grey, want, sizeof(grey));
-
-	memcpy(grey, src, sizeof(src));
-	CHECK(!epd_quantize_update(grey, 16, 0, 0, 16, 8, EPD_CONV_Y1_ORDERED | 0x1000, err));
+	CHECK(!epd_quantize_update(grey, 16, 0, 0, 16, 8, EPD_CONV_Y1_ORDERED | 0x1000 | 0x4000, err));
 	CHECK_MEM(grey, src, sizeof(grey));
 }
 
 TEST(quantize_update_stays_inside_the_rectangle)
 {
-	static const u32 flags[] = { 0x2000, 0x2000 | EPD_CONV_Y1_ORDERED, 0x4000, 0x0800, 0x0008 };
+	static const u32 flags[] = { 0x2000, 0x2000 | EPD_CONV_Y1_ORDERED };
 	static u8 src[10 * 16], grey[10 * 16];
 	static int err[3 * 16 + 12];
 	size_t f;

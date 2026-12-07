@@ -59,16 +59,6 @@ void epd_gamma(u8 *buf, size_t stride, u32 w, u32 h, const u8 *lut, u8 mask)
 
 #define ERR(row, x)	err[((row) % 3) * (w + 3) + (x) + 1]
 
-static void spread_next_row(int *e1, const int *v, u32 w)
-{
-	int x;
-
-	e1[-1] += v[0];
-	for (x = 0; x < (int)w; x++)
-		e1[x] += (x ? v[x - 1] : 0) + v[x] + (x + 1 < (int)w ? v[x + 1] : 0);
-	e1[w] += v[w - 1];
-}
-
 /* one Y1 pixel: threshold s, return the error share (an eighth) */
 static inline int y1_px(u8 *o, int s, int pix_level, int white)
 {
@@ -152,64 +142,7 @@ void epd_dither_y1(u8 *buf, u32 w, u32 h, size_t stride, int *err, int pix_level
 	}
 }
 
-void epd_dither_y4(u8 *buf, u32 w, u32 h, size_t stride, int *err)
-{
-	u32 x, y;
-
-	for (y = 0; y < h; y++, buf += stride) {
-		int *e0 = &ERR(y, 0), *e1 = &ERR(y + 1, 0), *e2 = &ERR(y + 2, 0);
-		int c0 = e0[0], c1 = w > 1 ? e0[1] : 0;
-
-		for (x = 0; x < w; x++) {
-			int b = buf[x], s = c0 + b, c = s < 0 ? 0 : s > 255 ? 255 : s, v;
-
-			v = (b - (c & 0xf0)) >> 3;
-			buf[x] = (u8)(c & 0xf0);
-			c0 = c1 + v;
-			c1 = (x + 2 < w ? e0[x + 2] : 0) + v;
-			e2[x] = v;
-		}
-		spread_next_row(e1, e2, w);
-	}
-}
-
 #undef ERR
-
-void epd_dither_y5(u8 *buf, u32 w, u32 h, size_t stride, int *err)
-{
-	u32 x, y;
-
-	for (y = 0; y < h; y++, buf += stride)
-		for (x = 0; x < w; x++) {
-			int *e = &err[w * (y & 1) + x];
-			int s = *e + buf[x], q = s >> 5, l = q * 36, d = 0;
-
-			if ((u8)(buf[x] + 1) > 1)
-				d = (s - l) >> 1;
-			buf[x] = (u8)(l < 0 ? 0 : l > 255 ? 255 : l);
-			e[1] += d;
-			err[w * ((y + 1) & 1) + x] = d;
-		}
-}
-
-void epd_dither_flyd(u8 *buf, u32 w, u32 h, size_t stride)
-{
-	u32 x, y;
-
-	for (y = 0; y < h; y++, buf += stride)
-		for (x = 0; x < w; x++) {
-			u8 b = buf[x];
-			u32 e = b < 0x80 ? (u32)(b & 0xf0) : (u32)(b & 0xf0) - 0xf0;
-
-			buf[x] = b & 0x80 ? 0xf0 : 0;
-			if (x != 0 && y != h - 1 && x != w - 1) {
-				buf[x + 1] += (u8)(e * 7 >> 4);
-				buf[stride + x + 1] += (u8)(e >> 4);
-				buf[stride + x] += (u8)(e * 5 >> 4);
-				buf[stride + x - 1] += (u8)(e * 3 >> 4);
-			}
-		}
-}
 
 static const u8 bayer8[8][8] = {
 	{ 0, 32, 8, 40, 2, 34, 10, 42 },	{ 48, 16, 56, 24, 50, 18, 58, 26 },
@@ -262,17 +195,10 @@ void epd_dither_y1_ordered(u8 *buf, u32 w, u32 h, size_t stride, u32 x0, u32 y0)
 
 int epd_dither(u8 *buf, u32 w, u32 h, size_t stride, u32 flags, int *err)
 {
-	memset(err, 0, (3 * (size_t)w + 12) * sizeof(*err));
-	if (flags & 0x2000)
-		epd_dither_y1(buf, w, h, stride, err, 0xff, false);
-	else if (flags & 0x4000)
-		epd_dither_y4(buf, w, h, stride, err);
-	else if (flags & 0x0800)
-		epd_dither_flyd(buf, w, h, stride);
-	else if (flags & 0x0008)
-		epd_dither_y5(buf, w, h, stride, err);
-	else
+	if (!(flags & 0x2000))
 		return 0;
+	memset(err, 0, (3 * (size_t)w + 12) * sizeof(*err));
+	epd_dither_y1(buf, w, h, stride, err, 0xff, false);
 	return 1;
 }
 

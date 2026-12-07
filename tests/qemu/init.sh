@@ -183,26 +183,27 @@ composer_cycle() {
 	k0=$(sleepval "modesets skipped")
 	f0=$(fval frames)
 	hwc on || fail "modeset: $(tail -1 /hwc.log)"
-	hwc ebc && fail "/dev/ebc drew the composer's modeset buffer"
-	still "the composer's modeset buffer"
+	echo 1 > $S/ui_flash || fail "ui_flash on the composer's modeset buffer"
+	still "a flash of the composer's modeset buffer"
 	hwc "frame 64" || fail "frame: $(tail -1 /hwc.log)"
 	drawn "the first composer frame"
 	idle
 	d0=$(dframes)
 	hwc "frame 64" || fail "repeated frame: $(tail -1 /hwc.log)"
 	unchanged "an unchanged frame"
-	hwc ebc || fail "/dev/ebc while on: $(tail -1 /hwc.log)"
-	drawn "a /dev/ebc refresh"
+	f0=$(fval frames)
+	echo 1 > $S/ui_flash || fail "ui_flash while on"
+	drawn "a flash while on"
 	idle
 	f0=$(fval frames)
 	hwc off || fail "the composer's power-off commit: $(tail -1 /hwc.log)"
 	if [ $per = 1 ]; then drawn "the sleep image"; else still "power-off without a sleep image"; fi
 	idle
 	f0=$(fval frames)
-	hwc ebc && fail "/dev/ebc accepted while off"
-	still "/dev/ebc while off"
+	echo 1 > $S/ui_flash || fail "ui_flash while off"
+	still "a flash while off"
 	hwc on || fail "wake modeset: $(tail -1 /hwc.log)"
-	hwc ebc && fail "/dev/ebc drew the wake modeset buffer"
+	echo 1 > $S/ui_flash || fail "ui_flash on the wake modeset buffer"
 	still "the wake modeset buffer"
 	hwc "frame 192" || fail "frame after wake: $(tail -1 /hwc.log)"
 	drawn "the frame after wake"
