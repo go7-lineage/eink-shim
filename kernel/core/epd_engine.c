@@ -364,22 +364,6 @@ static bool older_overlaps(const struct epd_engine *e, const struct epd_req *r)
 	return false;
 }
 
-static bool older_wants(const struct epd_engine *e, const struct epd_req *r, u32 ax, u32 ay)
-{
-	const struct epd_req *w;
-
-	for (w = e->wait_head; w && w->seq < r->seq; w = w->next) {
-		const struct epd_update *o = &w->upd;
-
-		if (ax < (u32)o->left + w->x0 || ax >= (u32)o->left + w->x1 ||
-		    ay < (u32)o->top + w->y0 || ay >= (u32)o->top + w->y1)
-			continue;
-		if (w->mask[(size_t)(ay - o->top) * o->width + (ax - o->left)])
-			return true;
-	}
-	return false;
-}
-
 struct claim {
 	int lut;
 	int n;
@@ -499,6 +483,7 @@ static void regal_aa_mark(struct epd_engine *e, struct epd_req *r)
 struct merge_run {
 	struct epd_table *table, *aat, *fallback;
 	struct claim c, ca, busy;
+	const u8 *want;
 	bool aa, older;
 };
 
@@ -578,7 +563,7 @@ static void merge_span(struct epd_engine *e, struct epd_req *r, struct merge_run
 			claim_add(&m->busy, x, y);
 			continue;
 		}
-		if (m->older && older_wants(e, r, u->left + x, u->top + y)) {
+		if (m->want && m->want[x]) {
 			r->wait_any = true;
 			claim_add(&m->busy, x, y);
 			continue;
@@ -610,28 +595,39 @@ static void merge_span(struct epd_engine *e, struct epd_req *r, struct merge_run
 	}
 }
 
-#ifdef EPD_NEON
 /* where requests older than r still wait for a pixel of its row y, in e->want */
 static const u8 *want_row(struct epd_engine *e, const struct epd_req *r, u32 y)
 {
 	const struct epd_update *u = &r->upd;
-	u32 ay = (u32)u->top + y, ax0 = (u32)u->left + r->x0, ax1 = (u32)u->left + r->x1;
+	u32 ay = (u32)u->top + y, ax0 = (u32)u->left + r->x0, ax1 = (u32)u->left + r->x1, i;
 	const struct epd_req *w;
 
 	memset(e->want + r->x0, 0, (size_t)r->x1 - r->x0);
 	for (w = e->wait_head; w && w->seq < r->seq; w = w->next) {
 		const struct epd_update *o = &w->upd;
 		u32 a = (u32)o->left + w->x0, b = (u32)o->left + w->x1;
+		const u8 *src;
+		u8 *dst;
 
 		a = a > ax0 ? a : ax0;
 		b = b < ax1 ? b : ax1;
 		if (a >= b || ay < (u32)o->top + w->y0 || ay >= (u32)o->top + w->y1)
 			continue;
-		epd_or_row_neon(e->want + (a - u->left), w->mask + (size_t)(ay - o->top) * o->width + (a - o->left),
-				b - a);
+		dst = e->want + (a - u->left);
+		src = w->mask + (size_t)(ay - o->top) * o->width + (a - o->left);
+#ifdef EPD_NEON
+		if (neon_merge(e)) {
+			epd_or_row_neon(dst, src, b - a);
+			continue;
+		}
+#endif
+		for (i = 0; i < b - a; i++)
+			dst[i] |= src[i];
 	}
 	return e->want;
 }
+
+#ifdef EPD_NEON
 
 static void merge_row_neon(struct epd_engine *e, struct epd_req *r, struct merge_run *m, u32 y)
 {
@@ -641,7 +637,7 @@ static void merge_row_neon(struct epd_engine *e, struct epd_req *r, struct merge
 	struct epd_merge_row k = {
 		.state = e->state + row, .owner = e->owner + row,
 		.mask = r->mask + rrow, .target = r->target + rrow,
-		.want = m->older ? want_row(e, r, y) : NULL,
+		.want = m->want,
 		.drive = m->table->dbits,
 		.drive_alt = m->aa ? m->aat->dbits : m->fallback ? m->fallback->dbits : NULL,
 		.full = u->full, .staged = m->table->staged, .aa = m->aa,
@@ -706,6 +702,7 @@ static int merge(struct epd_engine *e, struct epd_req *r)
 	if (neon)
 		epd_simd_begin();
 	for (y = r->y0; y < r->y1; y++) {
+		m.want = m.older ? want_row(e, r, y) : NULL;
 #ifdef EPD_NEON
 		if (neon) {
 			merge_row_neon(e, r, &m, y);
