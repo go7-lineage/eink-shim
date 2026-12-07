@@ -23,7 +23,7 @@ final class Presets {
         if (order.isEmpty()) return list;
         for (String id : order.split(",")) {
             list.add(new Preset(id, p.getString(id + ".name", ""), p.getString(id + ".mode", "normal"),
-                    p.getString(id + ".dither", "diffusion"), p.getBoolean(id + ".gamma", false), p.getString(id + ".levels", Levels.DEFAULT.format()),
+                    p.getString(id + ".dither", "blue16"), p.getBoolean(id + ".gamma", false), p.getString(id + ".levels", Levels.DEFAULT.format()),
                     p.getInt(id + ".gc", 20), full(p, id)));
         }
         return list;

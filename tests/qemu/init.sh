@@ -310,6 +310,7 @@ pattern black 14
 echo 0 > /sys/module/onyx_epd/parameters/frame_us || fail "frame_us 0"
 [ "$(cat /sys/module/onyx_epd/parameters/a2_repeat)" = Y ] || fail "a2_repeat default: $(cat /sys/module/onyx_epd/parameters/a2_repeat)"
 [ "$(cat /sys/module/onyx_epd/parameters/y1_ordered)" = Y ] || fail "y1_ordered default: $(cat /sys/module/onyx_epd/parameters/y1_ordered)"
+[ "$(cat /sys/module/onyx_epd/parameters/y1_dither)" = 2 ] || fail "y1_dither default: $(cat /sys/module/onyx_epd/parameters/y1_dither)"
 echo 0 > /sys/module/onyx_epd/parameters/a2_repeat || fail "a2_repeat 0"
 pattern white 4
 pattern black 4

@@ -92,7 +92,7 @@ final class Props {
 
     static int dither() {
         int i = Arrays.asList(DITHERS).indexOf(SystemProperties.get(DITHER, ""));
-        return i >= 0 ? i : Arrays.asList(DITHERS).indexOf("diffusion");
+        return i >= 0 ? i : Arrays.asList(DITHERS).indexOf("blue16");
     }
 
     static void setDither(Context c, int dither) {
