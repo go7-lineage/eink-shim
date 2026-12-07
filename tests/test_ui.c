@@ -65,7 +65,7 @@ static int frame(struct ui_rig *r, u64 now)
 
 static void seed(struct ui_rig *r, u64 now)
 {
-	epd_convert_update(r->fb, PITCH, r->grey, W, 0, 0, W, H, false, false, NULL);
+	epd_convert_update(r->fb, PITCH, r->grey, W, 0, 0, W, H, false, NULL);
 	epd_ui_seed_grey(&r->ui, now);
 }
 
@@ -1382,7 +1382,7 @@ TEST(ui_grey_diff_keeps_the_plane_and_asks_for_every_change)
 			memcpy(old, r.grey, sizeof(old));
 			r.n = epd_ui_frame_grey(&r.ui, &r.cfg, r.fb, PITCH, LEN, r.grey, W, bgr, gamma, now, r.req,
 						&r.cut);
-			epd_convert_update(r.fb, PITCH, want, W, 0, 0, W, H, false, bgr, gamma);
+			epd_convert_update(r.fb, PITCH, want, W, 0, 0, W, H, bgr, gamma);
 			CHECK_MEM(r.grey, want, sizeof(want));
 			for (y = 0; y < H; y++)
 				for (x = 0; x < W; x++)

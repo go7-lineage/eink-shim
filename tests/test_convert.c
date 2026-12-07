@@ -18,38 +18,37 @@ static void randomize(u8 *buf, size_t n, unsigned int seed)
 		buf[i] = (u8)test_rand(&seed);
 }
 
-TEST(convert_grey_scalar_formula)
+TEST(convert_grey_formula)
 {
 	u8 src[3 * 40], dst[3 * 9], want;
 	u32 x, y;
-	int ggg, bgr;
+	int bgr;
 
 	randomize(src, sizeof(src), 1);
-	for (ggg = 0; ggg < 2; ggg++)
-		for (bgr = 0; bgr < 2; bgr++) {
-			memset(dst, 0x11, sizeof(dst));
-			epd_rgba_to_grey_scalar(src, 40, dst, 9, 7, 3, 0xf0, ggg, bgr);
-			for (y = 0; y < 3; y++) {
-				for (x = 0; x < 7; x++) {
-					const u8 *p = src + y * 40 + 4 * x;
-					u32 r = bgr ? p[2] : p[0], b = bgr ? p[0] : p[2];
+	for (bgr = 0; bgr < 2; bgr++) {
+		memset(dst, 0x11, sizeof(dst));
+		epd_convert_update(src, 40, dst, 9, 0, 0, 7, 3, bgr, NULL);
+		for (y = 0; y < 3; y++) {
+			for (x = 0; x < 7; x++) {
+				const u8 *p = src + y * 40 + 4 * x;
+				u32 r = bgr ? p[2] : p[0], b = bgr ? p[0] : p[2];
 
-					want = ggg ? p[0] : (u8)((77 * r + 151 * p[1] + 28 * b) >> 8);
-					CHECK_EQ(dst[y * 9 + x], want & 0xf0);
-				}
-				CHECK_EQ(dst[y * 9 + 7], 0x11);
+				want = (u8)((77 * r + 151 * p[1] + 28 * b) >> 8);
+				CHECK_EQ(dst[y * 9 + x], want);
 			}
+			CHECK_EQ(dst[y * 9 + 7], 0x11);
 		}
+	}
 }
 
 TEST(convert_grey_extremes)
 {
 	const u8 white[4] = { 255, 255, 255, 0 }, black[4] = { 0, 0, 0, 255 };
-	u8 g;
+	u8 g = 0x11;
 
-	epd_rgba_to_grey_scalar(white, 4, &g, 1, 1, 1, 0xff, false, false);
+	epd_convert_update(white, 4, &g, 1, 0, 0, 1, 1, false, NULL);
 	CHECK_EQ(g, 255);
-	epd_rgba_to_grey_scalar(black, 4, &g, 1, 1, 1, 0xff, false, false);
+	epd_convert_update(black, 4, &g, 1, 0, 0, 1, 1, false, NULL);
 	CHECK_EQ(g, 0);
 }
 
@@ -367,7 +366,7 @@ TEST(convert_update_stays_inside_the_rectangle)
 
 	randomize(rgba, sizeof(rgba), 5);
 	memset(grey, 0x5a, sizeof(grey));
-	epd_convert_update(rgba, 16 * 4, grey, 16, 3, 2, 9, 5, false, false, NULL);
+	epd_convert_update(rgba, 16 * 4, grey, 16, 3, 2, 9, 5, false, NULL);
 	for (y = 0; y < 10; y++)
 		for (x = 0; x < 16; x++) {
 			const u8 *p = rgba + (y * 16 + x) * 4;
@@ -386,10 +385,9 @@ TEST(convert_update_applies_gamma_to_every_grey)
 	for (i = 0; i < 256; i++)
 		lut[i] = (u8)(255 - i);
 	randomize(rgba, sizeof(rgba), 9);
-	epd_convert_update(rgba, 16 * 4, grey, 16, 0, 0, 16, 8, false, true, lut);
-	epd_rgba_to_grey_scalar(rgba, 16 * 4, want, 16, 16, 8, 0xff, false, true);
+	epd_convert_update(rgba, 16 * 4, grey, 16, 0, 0, 16, 8, true, lut);
 	for (i = 0; i < sizeof(want); i++)
-		want[i] = lut[want[i]];
+		want[i] = lut[(77 * rgba[4 * i + 2] + 151 * rgba[4 * i + 1] + 28 * rgba[4 * i]) >> 8];
 	CHECK_MEM(grey, want, sizeof(grey));
 }
 
@@ -469,31 +467,13 @@ TEST(convert_grey8_matches_rgba_of_the_same_grey)
 	for (g = 0; g < 2; g++) {
 		memset(a, 0x5a, sizeof(a));
 		memset(b, 0x5a, sizeof(b));
-		epd_convert_update(rgba, 16 * 4, a, 16, 3, 2, 9, 5, true, false, g ? lut : NULL);
+		epd_convert_update(rgba, 16 * 4, a, 16, 3, 2, 9, 5, false, g ? lut : NULL);
 		epd_convert_grey8(src, 16, b, 16, 3, 2, 9, 5, g ? lut : NULL);
 		CHECK_MEM(b, a, sizeof(a));
 	}
 }
 
 #ifdef EPD_NEON
-TEST(neon_grey_matches_scalar)
-{
-	static u8 src[5 * 200], a[5 * 50], b[5 * 50];
-	u32 w;
-	int ggg, bgr;
-
-	randomize(src, sizeof(src), 11);
-	for (w = 1; w <= 49; w++)
-		for (ggg = 0; ggg < 2; ggg++)
-			for (bgr = 0; bgr < 2; bgr++) {
-				memset(a, 0x22, sizeof(a));
-				memset(b, 0x22, sizeof(b));
-				epd_rgba_to_grey_scalar(src, 200, a, 50, w, 5, 0xf0, ggg, bgr);
-				epd_rgba_to_grey_neon(src, 200, b, 50, w, 5, 0xf0, ggg, bgr);
-				CHECK_MEM(b, a, sizeof(a));
-			}
-}
-
 TEST(neon_threshold_matches_scalar)
 {
 	u8 a[200], b[200], t64[64];
@@ -857,9 +837,7 @@ TEST(neon_grey_diff_row_matches_scalar)
 		rand_bytes(grey[0], KN, &seed);
 		if (k % 4) {
 			/* mostly the row it had, with a few pixels changed */
-			epd_rgba_to_grey_scalar(src, 4 * KN, grey[0], KN, n, 1, 0xff, false, bgr);
-			if (gamma)
-				epd_gamma(grey[0], KN, n, 1, gamma, 0xff);
+			epd_convert_update(src, 4 * KN, grey[0], KN, 0, 0, n, 1, bgr, gamma);
 			for (i = test_rand(&seed) % 4; i > 0; i--)
 				grey[0][test_rand(&seed) % n] ^= 0x10;
 		}
@@ -888,7 +866,7 @@ TEST(grey_diff_row_converts_like_the_update_conversion)
 		rand_bytes(src, sizeof(src), &seed);
 		memset(a, 0, KN);
 		memset(b, 0, KN);
-		epd_convert_update(src, 4 * KN, a, KN, 0, 0, KN, 1, false, k & 1, gamma);
+		epd_convert_update(src, 4 * KN, a, KN, 0, 0, KN, 1, k & 1, gamma);
 		(void)epd_grey_diff_row(src, b, KN, k & 1, gamma, &first, &last);
 		CHECK_MEM(b, a, KN);
 	}
@@ -993,6 +971,6 @@ TEST(convert_update_inverts_through_the_table)
 	for (i = 0; i < 4; i++)
 		memset(rgba + 4 * i, in[i], 3);
 	CHECK(epd_lut_build(lut, NULL, true));
-	epd_convert_update(rgba, 4 * 4, grey, 4, 0, 0, 4, 1, false, false, lut);
+	epd_convert_update(rgba, 4 * 4, grey, 4, 0, 0, 4, 1, false, lut);
 	CHECK_MEM(grey, want, sizeof(grey));
 }

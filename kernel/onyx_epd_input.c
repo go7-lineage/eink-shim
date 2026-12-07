@@ -139,8 +139,8 @@ void epd_submit(struct onyx_epd *p, const struct epd_request *r, int n, const u8
 
 	n = min(n, EPD_UI_MAX_RECTS);
 	for (i = 0; i < n; i++)
-		epd_convert_update(rgba, pitch, p->pl.in, EPD_W, r[i].left, r[i].top, r[i].width, r[i].height,
-				   false, bgr, p->lut);
+		epd_convert_update(rgba, pitch, p->pl.in, EPD_W, r[i].left, r[i].top, r[i].width, r[i].height, bgr,
+				   p->lut);
 	epd_push(p, r, n);
 }
 

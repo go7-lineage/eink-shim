@@ -5,24 +5,9 @@
 #include "epd_convert.h"
 #include "epd_neon.h"
 
-/* rgb32_to_4bit_32_neon / ggg32_to_4bit_32_neon: Y = (77 R + 151 G + 28 B) >> 8, then & mask */
-void epd_rgba_to_grey_scalar(const u8 *src, size_t sstride, u8 *dst, size_t dstride, u32 w, u32 h, u8 mask, bool ggg,
-			     bool bgr)
-{
-	const u32 k0 = bgr ? 28 : 77, k2 = bgr ? 77 : 28;
-	u32 x, y;
-
-	for (y = 0; y < h; y++, src += sstride, dst += dstride)
-		for (x = 0; x < w; x++) {
-			const u8 *p = src + 4 * x;
-
-			dst[x] = (u8)((ggg ? p[0] : (k0 * p[0] + 151 * p[1] + k2 * p[2]) >> 8) & mask);
-		}
-}
-
 /*
- * One row to grey, as epd_rgba_to_grey_scalar() and epd_gamma() make it, stored where it differs from the
- * row it replaces. Returns whether any pixel did, and the first and the last.
+ * One row to grey, Y = (77 R + 151 G + 28 B) >> 8 (stock's rgb32_to_4bit_32_neon) through gamma, stored where it
+ * differs from the row it replaces. Returns whether any pixel did, and the first and the last.
  */
 bool epd_grey_diff_row(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *gamma, u32 *first, u32 *last)
 {
@@ -245,21 +230,21 @@ bool epd_quantize_update(u8 *grey, size_t stride, u32 left, u32 top, u32 w, u32 
 }
 
 void epd_convert_update(const u8 *rgba, size_t rgba_stride, u8 *grey, size_t grey_stride, u32 left,
-			u32 top, u32 w, u32 h, bool ggg, bool bgr, const u8 *gamma)
+			u32 top, u32 w, u32 h, bool bgr, const u8 *gamma)
 {
 	EPD_SIMD_STATE;
 	const u8 *src = rgba + top * rgba_stride + 4 * (size_t)left;
 	u8 *dst = grey + top * grey_stride + left;
+	u32 y, first, last;
 
-#ifdef EPD_NEON
 	epd_simd_begin();
-	epd_rgba_to_grey_neon(src, rgba_stride, dst, grey_stride, w, h, 0xff, ggg, bgr);
-	epd_simd_end();
+	for (y = 0; y < h; y++, src += rgba_stride, dst += grey_stride)
+#ifdef EPD_NEON
+		(void)epd_grey_diff_row_neon(src, dst, w, bgr, gamma, &first, &last);
 #else
-	epd_rgba_to_grey_scalar(src, rgba_stride, dst, grey_stride, w, h, 0xff, ggg, bgr);
+		(void)epd_grey_diff_row(src, dst, w, bgr, gamma, &first, &last);
 #endif
-	if (gamma)
-		epd_gamma(dst, grey_stride, w, h, gamma, 0xff);
+	epd_simd_end();
 }
 
 void epd_convert_grey8(const u8 *src, size_t src_stride, u8 *grey, size_t grey_stride, u32 left, u32 top,
