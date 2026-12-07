@@ -72,6 +72,12 @@
     <string name="search_full_keywords">ghosting, flash, big changes, speed, e-ink</string>
     <string name="search_flash_keywords">ghosting, flash, clean, clear, e-ink</string>
     <string name="search_dither_keywords">dither, dots, pattern, grain, speed, e-ink</string>
+    <string name="sleep_title">Sleep between page turns</string>
+    <string name="sleep_summary">Save battery while a reading app shows a page</string>
+    <string name="sleep_delay">Sleep after</string>
+    <string name="sleep_apps">Apps</string>
+    <string name="sleep_footer">While an app below is open and you haven\'t touched the Go 7 for this long, it sleeps between page turns. The page stays on the screen, and a tap or page key wakes it and turns the page. KOReader does the same on Kobo readers.\n\nWhile it sleeps, the app\'s clocks, timers and animations pause, and downloads or page loads that don\'t keep the Go 7 awake stall. Turn an app off here if it misbehaves.\n\nIt doesn\'t sleep while Bluetooth is on.</string>
+    <string name="search_sleep_keywords">suspend, standby, battery, idle, reading, page turn, e-ink</string>
     <string name="search_gamma_keywords">contrast, darken, black point, white point, levels, greys, e-ink</string>
     <string name="mode_footer">The E-Ink tile in Quick Settings also switches between these modes.</string>
     <string name="gamma_title">Gamma correction</string>

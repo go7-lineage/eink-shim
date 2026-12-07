@@ -13,6 +13,7 @@ public class SearchActivity extends Activity {
     static final String MODE = "mode";
     static final String DITHER = "dither";
     static final String GAMMA = "gamma";
+    static final String SLEEP = "sleep";
 
     @Override
     protected void onCreate(Bundle state) {
@@ -35,6 +36,9 @@ public class SearchActivity extends Activity {
                 break;
             case GAMMA:
                 page = GammaActivity.class;
+                break;
+            case SLEEP:
+                page = SleepActivity.class;
                 break;
             default:
                 page = SettingsActivity.class;

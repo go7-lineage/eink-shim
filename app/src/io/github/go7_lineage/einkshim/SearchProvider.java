@@ -37,6 +37,8 @@ public class SearchProvider extends SearchIndexablesProvider {
         add(c, SearchActivity.DITHER, R.string.dither_title, 0, R.string.search_dither_keywords, mode);
         add(c, SearchActivity.GAMMA, R.string.gamma_title, R.string.gamma_description,
                 R.string.search_gamma_keywords, eink);
+        add(c, SearchActivity.SLEEP, R.string.sleep_title, R.string.sleep_summary,
+                R.string.search_sleep_keywords, eink);
         return c;
     }
 

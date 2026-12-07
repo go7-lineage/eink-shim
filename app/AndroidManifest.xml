@@ -3,7 +3,15 @@
     package="io.github.go7_lineage.einkshim">
 
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
 
     <application
         android:label="@string/app_name"
@@ -74,6 +82,12 @@
         <activity
             android:name=".GammaActivity"
             android:label="@string/gamma_title"
+            android:theme="@style/Theme.SubSettingsBase"
+            android:exported="false" />
+
+        <activity
+            android:name=".SleepActivity"
+            android:label="@string/sleep_title"
             android:theme="@style/Theme.SubSettingsBase"
             android:exported="false" />
 

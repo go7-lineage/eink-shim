@@ -29,4 +29,14 @@
             android:targetPackage="io.github.go7_lineage.einkshim"
             android:targetClass="io.github.go7_lineage.einkshim.GammaActivity" />
     </Preference>
+
+    <Preference
+        android:key="sleep"
+        android:title="@string/sleep_title"
+        android:summary="@string/sleep_summary"
+        android:persistent="false">
+        <intent
+            android:targetPackage="io.github.go7_lineage.einkshim"
+            android:targetClass="io.github.go7_lineage.einkshim.SleepActivity" />
+    </Preference>
 </PreferenceScreen>
