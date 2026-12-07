@@ -17,6 +17,8 @@ final class Props {
     private static final String DITHER = "persist.vendor.eink_shim.dither";
     // PEAK_REFRESH_RATE, hidden
     private static final String PEAK_REFRESH_RATE = "peak_refresh_rate";
+    /** SurfaceFlinger's lowest rate, every second frame of the 40 Hz display mode */
+    private static final float SLOW_FPS = 20f;
 
     // Same names as ui_modes in kernel/core/epd_ui.c
     static final String[] MODES = { "speed", "normal", "regal", "night" };
@@ -62,13 +64,11 @@ final class Props {
         syncFrameRate(c);
     }
 
-    /** Limits how often apps and SurfaceFlinger draw to what the mode can show */
+    /** Limits how often apps and SurfaceFlinger draw to what the mode can show; 0 is no limit */
     static void syncFrameRate(Context c) {
-        float cap = FrameRate.cap(MODES[mode()]);
+        float cap = "speed".equals(MODES[mode()]) ? 0f : SLOW_FPS;
         try {
-            if (Settings.System.getFloat(c.getContentResolver(), PEAK_REFRESH_RATE, -1f) != cap) {
-                Settings.System.putFloat(c.getContentResolver(), PEAK_REFRESH_RATE, cap);
-            }
+            Settings.System.putFloat(c.getContentResolver(), PEAK_REFRESH_RATE, cap);
         } catch (RuntimeException e) {
             Log.e(TAG, "Could not set the frame rate limit", e);
         }

@@ -78,11 +78,10 @@ $(BUILD)/fuzz-wbf: $(CORE) $(FUZZ_SRC) $(HEADERS)
 app-test:
 	@mkdir -p $(BUILD)/app
 	$(JAVAC) -Xlint:all -Werror -d $(BUILD)/app $(APP_PKG)/Levels.java $(APP_PKG)/Preset.java \
-		$(APP_PKG)/FrameRate.java $(APP_PKG)/ReadingSuspend.java tests/app/LevelsTest.java \
-		tests/app/PresetTest.java tests/app/FrameRateTest.java tests/app/ReadingSuspendTest.java
+		$(APP_PKG)/ReadingSuspend.java tests/app/LevelsTest.java tests/app/PresetTest.java \
+		tests/app/ReadingSuspendTest.java
 	$(JAVA) -cp $(BUILD)/app io.github.go7_lineage.einkshim.LevelsTest
 	$(JAVA) -cp $(BUILD)/app io.github.go7_lineage.einkshim.PresetTest
-	$(JAVA) -cp $(BUILD)/app io.github.go7_lineage.einkshim.FrameRateTest
 	$(JAVA) -cp $(BUILD)/app io.github.go7_lineage.einkshim.ReadingSuspendTest
 
 kernel-lint:
