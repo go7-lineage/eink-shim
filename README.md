@@ -16,7 +16,7 @@ E-Ink support shim, settings pages and QS tiles for the Boox Go 7 on LineageOS
 
 2. In `device.mk`, `PRODUCT_PACKAGES += libeink_shim`
 3. In vendor props, `vendor.display.primary_mixer_stages=1` so every frame is one fullscreen plane
-4. In `BoardConfig.mk`, `BOARD_VENDOR_SEPOLICY_DIRS += hardware/onyx/eink/sepolicy`. Device policy must provide `ebc_device` for `/dev/ebc`
+4. In `BoardConfig.mk`, `BOARD_VENDOR_SEPOLICY_DIRS += hardware/onyx/eink/sepolicy`
 5. In `extract-files.py`, make composer load the shim first so that its libdrm symbols win:
    ```python
    'vendor/bin/hw/vendor.qti.hardware.display.composer-service': blob_fixup()
