@@ -89,15 +89,6 @@ static inline bool neon_merge(const struct epd_engine *e)
 #endif
 }
 
-/* long loops of NEON rows: let the scheduler in now and then */
-#define simd_row_done(y)			\
-	do {					\
-		if (((y) & 63) == 63) {		\
-			epd_simd_end();		\
-			epd_simd_begin();	\
-		}				\
-	} while (0)
-
 #define CACHE_VARIANTS	8
 
 static struct epd_table **cache_slot(struct epd_engine *e, int t, int slot, bool full, bool regal, bool aa)
@@ -473,7 +464,6 @@ static void regal_aa_mark(struct epd_engine *e, struct epd_req *r)
 #ifdef EPD_NEON
 		if (neon_merge(e)) {
 			epd_aa_kind_row_neon(state, target, kind, u->width, e->aa_all, AA_WHITE, AA_DARK, AA_OTHER);
-			simd_row_done(y);
 			continue;
 		}
 #endif
@@ -578,7 +568,6 @@ static void halo_claim_neon(struct epd_engine *e, const struct epd_req *r, const
 		halo_row(e, h, src, ay, x0 ? x0 - 1 : 0, x1 < e->w ? x1 + 1 : e->w, true);
 		if (ay + 1 < e->h)
 			halo_row(e, h, src, ay + 1, x0, x1, false);
-		simd_row_done(y);
 	}
 	epd_simd_end();
 }
@@ -747,7 +736,6 @@ static int merge(struct epd_engine *e, struct epd_req *r)
 #ifdef EPD_NEON
 		if (neon) {
 			merge_row_neon(e, r, &m, y);
-			simd_row_done(y);
 			continue;
 		}
 #endif
@@ -870,7 +858,6 @@ int epd_engine_submit(struct epd_engine *e, const struct epd_update *u, const u8
 #ifdef EPD_NEON
 		if (neon_merge(e)) {
 			epd_target_row_neon(src, dst, u->width, table->target);
-			simd_row_done(y);
 			continue;
 		}
 #endif
@@ -914,10 +901,8 @@ static void release_owner(struct epd_engine *e, const struct epd_lut *l, u8 id)
 
 		x = 0;
 #ifdef EPD_NEON
-		if (neon_merge(e)) {
+		if (neon_merge(e))
 			x = epd_release_row_neon(s, o, n, id, staged);
-			simd_row_done(y);
-		}
 #endif
 		if (!staged) {
 			for (; x < n; x++) {
@@ -1028,7 +1013,6 @@ static void repeat(struct epd_engine *e, const struct epd_lut *l)
 #ifdef EPD_NEON
 		if (neon_merge(e)) {
 			repeat_row_neon(e, table, &c, y, l->x0, l->x1);
-			simd_row_done(y);
 			continue;
 		}
 #endif
@@ -1156,7 +1140,6 @@ int epd_engine_tick(struct epd_engine *e, u32 *buf)
 		if (!row_luts(e, on, non, y, e->state + p + x0, e->owner + p + x0, row + x0 / 8, x1 - x0))
 			epd_row(e->state + p + x0, e->owner + p + x0, cur, row + x0 / 8, x1 - x0, e->swap);
 		clear_words(row, x1 / 8, e->w / 8u);
-		simd_row_done(y);
 	}
 	epd_simd_end();
 

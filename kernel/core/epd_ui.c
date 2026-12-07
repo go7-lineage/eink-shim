@@ -123,10 +123,6 @@ static bool ui_diff_grey(struct epd_ui *u, const u8 *frame, u32 pitch, size_t le
 
 #ifdef EPD_NEON
 		changed = epd_grey_diff_row_neon(src, dst, u->w, bgr, gamma, &a, &z);
-		if ((y & 63) == 63) {
-			epd_simd_end();
-			epd_simd_begin();
-		}
 #else
 		changed = epd_grey_diff_row(src, dst, u->w, bgr, gamma, &a, &z);
 #endif
