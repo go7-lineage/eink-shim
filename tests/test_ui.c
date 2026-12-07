@@ -15,6 +15,7 @@ struct ui_rig {
 	struct epd_ui ui;
 	struct epd_ui_cfg cfg;
 	u8 fb[LEN];
+	u8 grey[W * H];
 	struct epd_request req[EPD_UI_MAX_RECTS];
 	int n;
 	int cut;
@@ -58,8 +59,14 @@ static int frame(struct ui_rig *r, u64 now)
 {
 	memset(r->req, 0xee, sizeof(r->req));
 	r->cut = 1234;
-	r->n = epd_ui_frame(&r->ui, &r->cfg, r->fb, PITCH, LEN, now, r->req, &r->cut);
+	r->n = epd_ui_frame_grey(&r->ui, &r->cfg, r->fb, PITCH, LEN, r->grey, W, false, NULL, now, r->req, &r->cut);
 	return r->n;
+}
+
+static void seed(struct ui_rig *r, u64 now)
+{
+	epd_convert_update(r->fb, PITCH, r->grey, W, 0, 0, W, H, false, false, NULL);
+	epd_ui_seed_grey(&r->ui, now);
 }
 
 static enum epd_ui_step step(struct ui_rig *r, u64 now, u64 *wait)
@@ -181,15 +188,15 @@ TEST(ui_changed_area_is_aligned_to_bytes_of_pixels)
 
 TEST(ui_accepts_a_pitch_without_padding)
 {
-	static u8 fb[W * 4 * H];
+	static u8 fb[W * 4 * H], grey[W * H];
 	struct epd_ui_cfg cfg = { .mode = EPD_UI_SPEED };
 	struct epd_request req[EPD_UI_MAX_RECTS];
 	struct epd_ui u;
 	int cut;
 
 	CHECK_EQ(epd_ui_init(&u, W, H), 0);
-	CHECK_EQ(epd_ui_frame(&u, &cfg, fb, W * 4, sizeof(fb), 0, req, &cut), 1);
-	CHECK_EQ(epd_ui_frame(&u, &cfg, fb, W * 4, sizeof(fb), 1000, req, &cut), 0);
+	CHECK_EQ(epd_ui_frame_grey(&u, &cfg, fb, W * 4, sizeof(fb), grey, W, false, NULL, 0, req, &cut), 1);
+	CHECK_EQ(epd_ui_frame_grey(&u, &cfg, fb, W * 4, sizeof(fb), grey, W, false, NULL, 1000, req, &cut), 0);
 	epd_ui_release(&u);
 }
 
@@ -351,7 +358,7 @@ TEST(ui_gc_interval_gc16_covers_only_rows_changed_since_the_last_gc16)
 	ui_rig_init(&r, EPD_UI_SPEED);
 	r.cfg.gc_interval = 2;
 	CHECK_EQ(frame(&r, 0), 1);
-	CHECK_EQ(epd_ui_seed(&r.ui, r.fb, PITCH, LEN, 1), 0);
+	seed(&r, 1);
 	poke(&r, 9, 1);
 	CHECK_EQ(frame(&r, 1000), 1);
 	poke(&r, 17, 5);
@@ -384,42 +391,13 @@ TEST(ui_mode_change_gc16_stays_full_screen_with_few_dirty_rows)
 
 	ui_rig_init(&r, EPD_UI_SPEED);
 	CHECK_EQ(frame(&r, 0), 1);
-	CHECK_EQ(epd_ui_seed(&r.ui, r.fb, PITCH, LEN, 1), 0);
+	seed(&r, 1);
 	poke(&r, 9, 1);
 	CHECK_EQ(frame(&r, 1000), 1);
 	r.cfg.mode = EPD_UI_REGAL;
 	poke(&r, 9, 1);
 	CHECK_EQ(frame(&r, 2000), 1);
 	EXPECT_REQ(&r, 0, 0, W, H, 2, 0x1000, 1);
-	epd_ui_release(&r.ui);
-}
-
-TEST(ui_gc_interval_gc16_is_full_screen_after_an_unreadable_frame)
-{
-	struct ui_rig r;
-
-	ui_rig_init(&r, EPD_UI_SPEED);
-	r.cfg.gc_interval = 2;
-	CHECK_EQ(frame(&r, 0), 1);
-	CHECK_EQ(epd_ui_seed(&r.ui, r.fb, PITCH, LEN, 1), 0);
-	r.n = epd_ui_frame(&r.ui, &r.cfg, r.fb, W * 4 - 1, LEN, 1000, r.req, &r.cut);
-	EXPECT_REQ(&r, 0, 0, W, H, 4, 0x2000, 0);
-	poke(&r, 9, 1);
-	CHECK_EQ(frame(&r, 2000), 1);
-	poke(&r, 9, 1);
-	CHECK_EQ(frame(&r, 3000), 1);
-	EXPECT_REQ(&r, 8, 1, 8, 1, 4, 0x2000, 0);
-	CHECK_EQ(gc_pass(&r, 3000), 1);
-	EXPECT_REQ(&r, 0, 0, W, H, 2, 0x1000, 1);
-
-	poke(&r, 9, 1);
-	CHECK_EQ(frame(&r, 4000), 1);
-	poke(&r, 9, 1);
-	CHECK_EQ(frame(&r, 5000), 1);
-	poke(&r, 9, 1);
-	CHECK_EQ(frame(&r, 6000), 1);
-	CHECK_EQ(gc_pass(&r, 6000), 1);
-	EXPECT_REQ(&r, 8, 1, 8, 1, 2, 0x1000, 1);
 	epd_ui_release(&r.ui);
 }
 
@@ -431,7 +409,7 @@ TEST(ui_flash_serves_a_pending_gc_interval_gc16)
 	ui_rig_init(&r, EPD_UI_SPEED);
 	r.cfg.gc_interval = 1;
 	CHECK_EQ(frame(&r, 0), 1);
-	CHECK_EQ(epd_ui_seed(&r.ui, r.fb, PITCH, LEN, 1), 0);
+	seed(&r, 1);
 	poke(&r, 9, 1);
 	CHECK_EQ(frame(&r, 1000), 1);
 	CHECK_EQ(epd_ui_flash(&r.ui, 1900), 0);
@@ -482,7 +460,7 @@ TEST(ui_big_burst_pass_keeps_dirty_rows_reaching_outside_it)
 	r.cfg.gc_interval = 3;
 	r.cfg.big_pct = 50;
 	CHECK_EQ(frame(&r, 0), 1);
-	CHECK_EQ(epd_ui_seed(&r.ui, r.fb, PITCH, LEN, 1), 0);
+	seed(&r, 1);
 	poke(&r, 9, 2);
 	CHECK_EQ(frame(&r, 1000), 1);
 	for (y = 0; y < H; y++)
@@ -496,33 +474,6 @@ TEST(ui_big_burst_pass_keeps_dirty_rows_reaching_outside_it)
 	CHECK_EQ(frame(&r, 4000), 1);
 	CHECK_EQ(gc_pass(&r, 4000), 1);
 	EXPECT_REQ(&r, 8, 2, 24, 1, 2, 0x1000, 1);
-	epd_ui_release(&r.ui);
-}
-
-TEST(ui_full_screen_big_burst_pass_cleans_after_an_unreadable_frame)
-{
-	struct ui_rig r;
-	u64 wait = 0;
-
-	ui_rig_init(&r, EPD_UI_SPEED);
-	r.cfg.gc_interval = 3;
-	r.cfg.big_pct = 50;
-	CHECK_EQ(frame(&r, 0), 1);
-	CHECK_EQ(epd_ui_seed(&r.ui, r.fb, PITCH, LEN, 1), 0);
-	r.n = epd_ui_frame(&r.ui, &r.cfg, r.fb, W * 4 - 1, LEN, 1000, r.req, &r.cut);
-	EXPECT_REQ(&r, 0, 0, W, H, 4, 0x2000, 0);
-	poke_rows(&r, 0, 10);
-	CHECK_EQ(frame(&r, 1050), 1);
-	CHECK_EQ(step(&r, 1450, &wait), EPD_UI_SEND);
-	EXPECT_REQ(&r, 0, 0, W, H, 2, 0x1000, 1);
-	poke(&r, 9, 12);
-	CHECK_EQ(frame(&r, 2000), 1);
-	poke(&r, 9, 12);
-	CHECK_EQ(frame(&r, 3000), 1);
-	poke(&r, 9, 12);
-	CHECK_EQ(frame(&r, 4000), 1);
-	CHECK_EQ(gc_pass(&r, 4000), 1);
-	EXPECT_REQ(&r, 8, 12, 8, 1, 2, 0x1000, 1);
 	epd_ui_release(&r.ui);
 }
 
@@ -910,20 +861,19 @@ TEST(ui_long_bursts_never_get_gc16)
 	epd_ui_release(&r.ui);
 }
 
-TEST(ui_unreadable_frame_updates_everything_untracked)
+TEST(ui_unreadable_frame_asks_for_nothing)
 {
 	struct ui_rig r;
-	u64 wait = 0;
 
 	ui_rig_init(&r, EPD_UI_SPEED);
-	r.cfg.big_pct = 50;
-	memset(r.req, 0xee, sizeof(r.req));
-	r.n = epd_ui_frame(&r.ui, &r.cfg, r.fb, W * 4 - 1, LEN, 0, r.req, &r.cut);
-	EXPECT_REQ(&r, 0, 0, W, H, 2, 0x1000, 1);
-	r.n = epd_ui_frame(&r.ui, &r.cfg, r.fb, PITCH, LEN - 1, 100, r.req, &r.cut);
-	EXPECT_REQ(&r, 0, 0, W, H, 4, 0x2000, 0);
-	CHECK_EQ(r.req[0].once, false);
-	CHECK_EQ(step(&r, 5000, &wait), EPD_UI_IDLE);
+	CHECK_EQ(frame(&r, 0), 1);
+	poke(&r, 9, 1);
+	CHECK_EQ(epd_ui_frame_grey(&r.ui, &r.cfg, r.fb, W * 4 - 1, LEN, r.grey, W, false, NULL, 1000, r.req, &r.cut),
+		 0);
+	CHECK_EQ(epd_ui_frame_grey(&r.ui, &r.cfg, r.fb, PITCH, (H - 1) * PITCH + W * 4 - 1, r.grey, W, false, NULL,
+				   1000, r.req, &r.cut), 0);
+	CHECK_EQ(frame(&r, 2000), 1);
+	EXPECT_REQ(&r, 8, 1, 8, 1, 4, 0x2000, 0);
 	epd_ui_release(&r.ui);
 }
 
@@ -943,13 +893,14 @@ TEST(ui_invalidate_forgets_the_last_frame)
 TEST(ui_reads_only_the_visible_width)
 {
 	struct ui_rig r;
-	u8 *exact = malloc((H - 1) * PITCH + W * 4);
+	size_t len = (H - 1) * PITCH + W * 4;
+	u8 *exact = malloc(len);
 
 	ui_rig_init(&r, EPD_UI_SPEED);
-	memset(exact, 0, (H - 1) * PITCH + W * 4);
-	CHECK_EQ(epd_ui_frame(&r.ui, &r.cfg, exact, PITCH, LEN, 0, r.req, &r.cut), 1);
-	exact[(H - 1) * PITCH + W * 4 - 1] = 1;
-	r.n = epd_ui_frame(&r.ui, &r.cfg, exact, PITCH, LEN, 1000, r.req, &r.cut);
+	memset(exact, 0, len);
+	CHECK_EQ(epd_ui_frame_grey(&r.ui, &r.cfg, exact, PITCH, len, r.grey, W, false, NULL, 0, r.req, &r.cut), 1);
+	exact[len - 3] = 0x40;
+	r.n = epd_ui_frame_grey(&r.ui, &r.cfg, exact, PITCH, len, r.grey, W, false, NULL, 1000, r.req, &r.cut);
 	EXPECT_REQ(&r, 24, H - 1, 8, 1, 4, 0x2000, 0);
 	free(exact);
 	epd_ui_release(&r.ui);
@@ -1114,30 +1065,6 @@ TEST(ui_debounced_modes_have_no_big_burst_pass)
 		CHECK_EQ(step(&r, 9000, &wait), EPD_UI_IDLE);
 		epd_ui_release(&r.ui);
 	}
-}
-
-TEST(ui_unreadable_frame_makes_the_next_pass_full_screen)
-{
-	struct ui_rig r;
-	u64 wait = 0;
-
-	ui_rig_init(&r, EPD_UI_NORMAL);
-	r.cfg.burst_a2 = true;
-	CHECK_EQ(frame(&r, 0), 1);
-	poke(&r, 0, 0);
-	CHECK_EQ(frame(&r, 1000), 1);
-	r.n = epd_ui_frame(&r.ui, &r.cfg, r.fb, W * 4 - 1, LEN, 1050, r.req, &r.cut);
-	EXPECT_REQ(&r, 0, 0, W, H, 4, 0, 0);
-	CHECK_EQ(step(&r, 1200, &wait), EPD_UI_SEND);
-	EXPECT_REQ(&r, 0, 0, W, H, 255, 0, 0);
-
-	poke(&r, 0, 0);
-	CHECK_EQ(frame(&r, 2000), 1);
-	poke(&r, 9, 5);
-	CHECK_EQ(frame(&r, 2050), 1);
-	CHECK_EQ(step(&r, 2200, &wait), EPD_UI_SEND);
-	EXPECT_REQ(&r, 8, 5, 8, 1, 255, 0, 0);
-	epd_ui_release(&r.ui);
 }
 
 TEST(ui_gc16_frame_clears_the_transient_rows)
@@ -1325,7 +1252,7 @@ TEST(ui_seed_takes_the_frame_as_shown)
 	ui_rig_init(&r, EPD_UI_SPEED);
 	CHECK_EQ(frame(&r, 0), 1);
 	poke_rows(&r, 0, H);
-	CHECK_EQ(epd_ui_seed(&r.ui, r.fb, PITCH, LEN, 500), 0);
+	seed(&r, 500);
 	CHECK_EQ(frame(&r, 1000), 0);
 	poke(&r, 9, 1);
 	CHECK_EQ(frame(&r, 2000), 1);
@@ -1341,7 +1268,7 @@ TEST(ui_seed_cancels_pending_passes)
 	ui_rig_init(&r, EPD_UI_SPEED);
 	r.cfg.big_pct = 50;
 	CHECK_EQ(frame(&r, 0), 1);
-	CHECK_EQ(epd_ui_seed(&r.ui, r.fb, PITCH, LEN, 1), 0);
+	seed(&r, 1);
 	CHECK_EQ(step(&r, 5000, &wait), EPD_UI_IDLE);
 	epd_ui_release(&r.ui);
 
@@ -1349,7 +1276,7 @@ TEST(ui_seed_cancels_pending_passes)
 	CHECK_EQ(frame(&q, 0), 1);
 	poke(&q, 9, 1);
 	CHECK_EQ(frame(&q, 99), 1);
-	CHECK_EQ(epd_ui_seed(&q.ui, q.fb, PITCH, LEN, 100), 0);
+	seed(&q, 100);
 	CHECK_EQ(step(&q, 5000, &wait), EPD_UI_IDLE);
 	epd_ui_release(&q.ui);
 }
@@ -1364,7 +1291,7 @@ TEST(ui_seed_restarts_the_gc_interval)
 	poke(&r, 0, 0);
 	CHECK_EQ(frame(&r, 500), 1);
 	EXPECT_REQ(&r, 0, 0, 8, 1, 4, 0x2000, 0);
-	CHECK_EQ(epd_ui_seed(&r.ui, r.fb, PITCH, LEN, 750), 0);
+	seed(&r, 750);
 	poke(&r, 0, 0);
 	CHECK_EQ(frame(&r, 1000), 1);
 	EXPECT_REQ(&r, 0, 0, 8, 1, 4, 0x2000, 0);
@@ -1379,35 +1306,6 @@ TEST(ui_seed_restarts_the_gc_interval)
 	epd_ui_release(&r.ui);
 }
 
-TEST(ui_seed_rejects_an_unreadable_frame)
-{
-	struct ui_rig r;
-
-	ui_rig_init(&r, EPD_UI_SPEED);
-	CHECK_EQ(frame(&r, 0), 1);
-	CHECK_EQ(epd_ui_seed(&r.ui, r.fb, W * 4 - 1, LEN, 500), -EINVAL);
-	CHECK_EQ(epd_ui_seed(&r.ui, r.fb, PITCH, PITCH * H - 1, 500), -EINVAL);
-	CHECK_EQ(frame(&r, 1000), 1);
-	EXPECT_REQ(&r, 0, 0, W, H, 4, 0x2000, 0);
-	epd_ui_release(&r.ui);
-}
-
-TEST(ui_seed_unreadable_still_cancels_a_pending_big_pass)
-{
-	struct ui_rig r;
-	u64 wait = 0;
-
-	ui_rig_init(&r, EPD_UI_SPEED);
-	r.cfg.big_pct = 50;
-	CHECK_EQ(frame(&r, 0), 1);
-	poke_rows(&r, 0, H);
-	CHECK_EQ(frame(&r, 400), 1);
-	CHECK(r.ui.big_pending);
-	CHECK_EQ(epd_ui_seed(&r.ui, r.fb, W * 4 - 1, LEN, 500), -EINVAL);
-	CHECK_EQ(step(&r, 5000, &wait), EPD_UI_IDLE);
-	epd_ui_release(&r.ui);
-}
-
 TEST(ui_seed_serves_a_pending_flash)
 {
 	struct ui_rig r;
@@ -1416,7 +1314,7 @@ TEST(ui_seed_serves_a_pending_flash)
 	ui_rig_init(&r, EPD_UI_SPEED);
 	CHECK_EQ(frame(&r, 0), 1);
 	CHECK_EQ(epd_ui_flash(&r.ui, 50), 0);
-	CHECK_EQ(epd_ui_seed(&r.ui, r.fb, PITCH, LEN, 100), 0);
+	seed(&r, 100);
 	CHECK_EQ(r.ui.flashes, 1);
 	CHECK_EQ(step(&r, 5000, &wait), EPD_UI_IDLE);
 	CHECK_EQ(epd_ui_flash(&r.ui, 599), -EBUSY);
@@ -1447,196 +1345,70 @@ TEST(ui_entering_night_refreshes_with_gc16)
 	epd_ui_release(&r.ui);
 }
 
-/*
- * The grey diff against the RGBA one: two policies see the same grey frames, one through epd_ui_frame() and a
- * conversion of what it returns, one through epd_ui_frame_grey(). They must ask for the same updates.
- */
-#define TW	76
-#define TH	12
-#define TPITCH	(TW * 4 + 8)
-#define TLEN	(TPITCH * TH)
-
-struct twin {
-	struct epd_ui ui[2];
-	struct epd_ui_cfg cfg;
-	u8 fb[TLEN];
-	u8 grey[2][TW * TH], want[TW * TH];
-	struct epd_request req[2][EPD_UI_MAX_RECTS];
-	const u8 *gamma;
-	bool bgr;
-};
-
-static void twin_px(struct twin *t, u32 x, u32 y, u8 g)
-{
-	memset(t->fb + y * TPITCH + 4 * x, g, 3);
-}
-
-static void twin_draw(struct twin *t, unsigned int *seed)
-{
-	u32 n = test_rand(seed) % 4, x, y, i;
-
-	for (i = 0; i < n; i++) {
-		u32 x0 = test_rand(seed) % TW, y0 = test_rand(seed) % TH;
-		u32 w = 1 + test_rand(seed) % (test_rand(seed) & 1 ? 3 : TW), h = 1 + test_rand(seed) % 3;
-		u8 g = (u8)test_rand(seed);
-
-		for (y = y0; y < y0 + h && y < TH; y++)
-			for (x = x0; x < x0 + w && x < TW; x++)
-				twin_px(t, x, y, test_rand(seed) % 5 ? g : (u8)test_rand(seed));
-	}
-}
-
-static void twin_convert(struct twin *t, int k, const struct epd_request *r, int n)
+static bool covered(const struct ui_rig *r, u32 x, u32 y)
 {
 	int i;
 
-	for (i = 0; i < n; i++)
-		epd_convert_update(t->fb, TPITCH, t->grey[k], TW, r[i].left, r[i].top, r[i].width, r[i].height,
-				   false, t->bgr, t->gamma);
+	for (i = 0; i < r->n; i++)
+		if (x >= r->req[i].left && x < (u32)r->req[i].left + r->req[i].width && y >= r->req[i].top &&
+		    y < (u32)r->req[i].top + r->req[i].height)
+			return true;
+	return false;
 }
 
-static bool twin_same(const struct twin *t, int n0, int n1)
+TEST(ui_grey_diff_keeps_the_plane_and_asks_for_every_change)
 {
-	int i;
-
-	if (n0 != n1)
-		return false;
-	for (i = 0; i < n0; i++) {
-		const struct epd_request *a = &t->req[0][i], *b = &t->req[1][i];
-
-		if (a->top != b->top || a->left != b->left || a->width != b->width || a->height != b->height ||
-		    a->mode != b->mode || a->update_mode != b->update_mode || a->marker != b->marker ||
-		    a->flags != b->flags || a->once != b->once || a->no_clean != b->no_clean || a->jump != b->jump)
-			return false;
-	}
-	return true;
-}
-
-static bool twin_frame(struct twin *t, u64 now)
-{
-	int cut[2] = { 77, 77 }, n0, n1;
-
-	n0 = epd_ui_frame(&t->ui[0], &t->cfg, t->fb, TPITCH, TLEN, now, t->req[0], &cut[0]);
-	twin_convert(t, 0, t->req[0], n0);
-	n1 = epd_ui_frame_grey(&t->ui[1], &t->cfg, t->fb, TPITCH, TLEN, t->grey[1], TW, t->bgr, t->gamma, now,
-			       t->req[1], &cut[1]);
-	epd_convert_update(t->fb, TPITCH, t->want, TW, 0, 0, TW, TH, false, t->bgr, t->gamma);
-	return twin_same(t, n0, n1) && cut[0] == cut[1] && !memcmp(t->grey[1], t->want, sizeof(t->want)) &&
-	       !memcmp(t->grey[0], t->want, sizeof(t->want));
-}
-
-TEST(ui_grey_diff_asks_for_the_same_updates_as_the_rgba_diff)
-{
-	static u8 lut[256];
-	unsigned int seed = 31;
+	static u8 lut[256], old[W * H], want[W * H];
+	unsigned int seed_ = 31;
 	int run, i, k;
 
 	for (i = 0; i < 256; i++)
 		lut[i] = (u8)(255 - i);
-	for (run = 0; run < 60; run++) {
-		static struct twin t;
-		struct epd_request all;
-		u64 now = 1000, wait[2];
-		bool ok = true;
-		int step;
+	for (run = 0; run < 30; run++) {
+		static struct ui_rig r;
+		const u8 *gamma = run % 3 == 2 ? lut : NULL;
+		bool bgr = run & 1;
+		u64 now = 1000, wait;
 
-		memset(&t, 0, sizeof(t));
-		t.gamma = run % 3 == 2 ? lut : NULL;
-		t.bgr = run & 1;
-		memset(t.fb, 0xff, sizeof(t.fb));
-		t.cfg = (struct epd_ui_cfg){ .mode = (int)(test_rand(&seed) % EPD_UI_NMODES),
-					     .gc_interval = test_rand(&seed) % 2 ? 3 : 0,
-					     .big_pct = test_rand(&seed) % 2 ? 50 : 0, .a2cut = 3,
-					     .burst_a2 = test_rand(&seed) % 4 == 0 };
-		for (k = 0; k < 2; k++)
-			CHECK_EQ(epd_ui_init(&t.ui[k], TW, TH), 0);
-		epd_ui_gc_request(&all, TW, TH);
-		for (step = 0; ok && step < 200; step++) {
-			u32 op = test_rand(&seed) % 16;
-			int n[2] = { 0, 0 };
+		ui_rig_init(&r, (int)(test_rand(&seed_) % EPD_UI_NMODES));
+		r.cfg.gc_interval = test_rand(&seed_) % 2 ? 3 : 0;
+		r.cfg.big_pct = test_rand(&seed_) % 2 ? 50 : 0;
+		for (k = 0; k < 100; k++) {
+			u32 n = test_rand(&seed_) % 4, x, y;
 
-			now += test_rand(&seed) % 3 ? test_rand(&seed) % 40 : test_rand(&seed) % 700;
-			if (op < 9) {
-				twin_draw(&t, &seed);
-				ok = twin_frame(&t, now);
-			} else if (op < 13) {
-				enum epd_ui_step st = epd_ui_step(&t.ui[0], &t.cfg, now, t.req[0], &n[0], &wait[0]);
-
-				ok = epd_ui_step(&t.ui[1], &t.cfg, now, t.req[1], &n[1], &wait[1]) == st &&
-				     twin_same(&t, n[0], n[1]) && (st != EPD_UI_WAIT || wait[0] == wait[1]);
-				for (k = 0; k < 2 && st == EPD_UI_SEND; k++)
-					twin_convert(&t, k, t.req[k], n[k]);
-			} else if (op == 13) {
-				ok = epd_ui_flash(&t.ui[0], now) == epd_ui_flash(&t.ui[1], now);
-			} else if (op == 14) {
-				epd_ui_invalidate(&t.ui[0]);
-				epd_ui_invalidate(&t.ui[1]);
-				t.cfg.mode = (int)(test_rand(&seed) % EPD_UI_NMODES);
-			} else {
-				twin_convert(&t, 0, &all, 1);
-				twin_convert(&t, 1, &all, 1);
-				CHECK_EQ(epd_ui_seed(&t.ui[0], t.fb, TPITCH, TLEN, now), 0);
-				epd_ui_seed_grey(&t.ui[1], now);
-			}
+			now += test_rand(&seed_) % 3 ? test_rand(&seed_) % 40 : test_rand(&seed_) % 700;
+			for (i = 0; i < (int)n; i++)
+				r.fb[test_rand(&seed_) % H * PITCH + test_rand(&seed_) % (W * 4)] = (u8)test_rand(&seed_);
+			memcpy(old, r.grey, sizeof(old));
+			r.n = epd_ui_frame_grey(&r.ui, &r.cfg, r.fb, PITCH, LEN, r.grey, W, bgr, gamma, now, r.req,
+						&r.cut);
+			epd_convert_update(r.fb, PITCH, want, W, 0, 0, W, H, false, bgr, gamma);
+			CHECK_MEM(r.grey, want, sizeof(want));
+			for (y = 0; y < H; y++)
+				for (x = 0; x < W; x++)
+					if (old[y * W + x] != want[y * W + x])
+						CHECK(covered(&r, x, y));
+			if (test_rand(&seed_) % 2)
+				step(&r, now + test_rand(&seed_) % 500, &wait);
 		}
-		if (!ok)
-			test_fail(__FILE__, __LINE__, "run %d: the two diffs disagree at step %d", run, step);
-		for (k = 0; k < 2; k++)
-			epd_ui_release(&t.ui[k]);
-		if (!ok)
-			break;
+		epd_ui_release(&r.ui);
 	}
 }
 
 TEST(ui_grey_diff_ignores_a_change_of_colour_that_keeps_the_grey)
 {
-	static struct twin t;
-	int cut;
+	static struct ui_rig r;
 
-	memset(&t, 0, sizeof(t));
-	memset(t.fb, 0x80, sizeof(t.fb));
-	t.cfg = (struct epd_ui_cfg){ .mode = EPD_UI_NORMAL, .a2cut = 3 };
-	CHECK_EQ(epd_ui_init(&t.ui[0], TW, TH), 0);
-	CHECK_EQ(epd_ui_init(&t.ui[1], TW, TH), 0);
-	CHECK(twin_frame(&t, 0));
+	ui_rig_init(&r, EPD_UI_NORMAL);
+	memset(r.fb, 0x80, sizeof(r.fb));
+	CHECK_EQ(frame(&r, 0), 1);
 	/* 77 * 28 = 28 * 77: red up, blue down, the same grey */
-	t.fb[5 * TPITCH + 4 * 9] += 28;
-	t.fb[5 * TPITCH + 4 * 9 + 2] -= 77;
-	CHECK_EQ(epd_ui_frame(&t.ui[0], &t.cfg, t.fb, TPITCH, TLEN, 1000, t.req[0], &cut), 1);
-	CHECK_EQ(epd_ui_frame_grey(&t.ui[1], &t.cfg, t.fb, TPITCH, TLEN, t.grey[1], TW, false, NULL, 1000,
-				   t.req[1], &cut), 0);
+	r.fb[5 * PITCH + 4 * 9] += 28;
+	r.fb[5 * PITCH + 4 * 9 + 2] -= 77;
+	CHECK_EQ(frame(&r, 1000), 0);
 	/* green changes it */
-	t.fb[5 * TPITCH + 4 * 9 + 1] += 2;
-	CHECK_EQ(epd_ui_frame_grey(&t.ui[1], &t.cfg, t.fb, TPITCH, TLEN, t.grey[1], TW, false, NULL, 2000,
-				   t.req[1], &cut), 1);
-	CHECK_EQ(t.req[1][0].left, 8);
-	CHECK_EQ(t.req[1][0].top, 5);
-	CHECK_EQ(t.req[1][0].height, 1);
-	epd_ui_release(&t.ui[0]);
-	epd_ui_release(&t.ui[1]);
-}
-
-TEST(ui_changing_the_kind_of_diff_redraws_everything_once)
-{
-	static struct twin t;
-	int cut;
-
-	memset(&t, 0, sizeof(t));
-	memset(t.fb, 0x40, sizeof(t.fb));
-	t.cfg = (struct epd_ui_cfg){ .mode = EPD_UI_SPEED, .a2cut = 3 };
-	CHECK_EQ(epd_ui_init(&t.ui[0], TW, TH), 0);
-	CHECK_EQ(epd_ui_frame(&t.ui[0], &t.cfg, t.fb, TPITCH, TLEN, 0, t.req[0], &cut), 1);
-	CHECK_EQ(epd_ui_frame(&t.ui[0], &t.cfg, t.fb, TPITCH, TLEN, 1000, t.req[0], &cut), 0);
-	/* the grey plane was never filled: nothing in it can be trusted */
-	memset(t.grey[0], 0x40, sizeof(t.grey[0]));
-	CHECK_EQ(epd_ui_frame_grey(&t.ui[0], &t.cfg, t.fb, TPITCH, TLEN, t.grey[0], TW, false, NULL, 2000,
-				   t.req[0], &cut), 1);
-	CHECK_EQ(t.req[0][0].width, TW);
-	CHECK_EQ(t.req[0][0].height, TH);
-	CHECK_EQ(epd_ui_frame_grey(&t.ui[0], &t.cfg, t.fb, TPITCH, TLEN, t.grey[0], TW, false, NULL, 3000,
-				   t.req[0], &cut), 0);
-	CHECK_EQ(epd_ui_frame(&t.ui[0], &t.cfg, t.fb, TPITCH, TLEN, 4000, t.req[0], &cut), 1);
-	CHECK_EQ(t.req[0][0].width, TW);
-	CHECK_EQ(t.req[0][0].height, TH);
-	epd_ui_release(&t.ui[0]);
+	r.fb[5 * PITCH + 4 * 9 + 1] += 2;
+	CHECK_EQ(frame(&r, 2000), 1);
+	EXPECT_REQ(&r, 8, 5, 8, 1, 255, 0, 0);
+	epd_ui_release(&r.ui);
 }

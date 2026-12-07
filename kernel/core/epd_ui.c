@@ -88,12 +88,10 @@ int epd_ui_init(struct epd_ui *u, u32 w, u32 h)
 
 void epd_ui_release(struct epd_ui *u)
 {
-	epd_free(u->shadow);
 	epd_free(u->rows);
 	epd_free(u->burst);
 	epd_free(u->transient);
 	epd_free(u->dirty);
-	u->shadow = NULL;
 	u->rows = NULL;
 	u->burst = NULL;
 	u->transient = NULL;
@@ -105,73 +103,19 @@ void epd_ui_invalidate(struct epd_ui *u)
 	u->valid = false;
 }
 
-enum ui_diff { UI_UNCHANGED, UI_CHANGED, UI_UNREADABLE };
-
-static enum ui_diff ui_diff(struct epd_ui *u, const u8 *frame, u32 pitch, size_t len)
-{
-	u32 words = u->w / 2, y;
-	size_t row_bytes = (size_t)words * 8;
-	bool any = false;
-
-	if (pitch < row_bytes || (size_t)pitch * u->h > len)
-		return UI_UNREADABLE;
-	if (!u->shadow)
-		u->shadow = epd_zalloc((size_t)words * u->h * sizeof(u64));
-	if (!u->shadow)
-		return UI_UNREADABLE;
-	u->valid &= !u->grey;
-	u->grey = false;
-	for (y = 0; y < u->h; y++) {
-		const u8 *src = frame + (size_t)y * pitch;
-		u64 *shadow = u->shadow + (size_t)y * words;
-		u32 a, z, i;
-
-		if (u->valid) {
-			u64 v;
-
-			for (a = 0; a < words; a++) {
-				memcpy(&v, src + (size_t)a * 8, 8);
-				if (v != shadow[a])
-					break;
-			}
-			if (a == words) {
-				u->rows[y].end = 0;
-				continue;
-			}
-			for (z = words - 1; z > a; z--) {
-				memcpy(&v, src + (size_t)z * 8, 8);
-				if (v != shadow[z])
-					break;
-			}
-		} else {
-			a = 0;
-			z = words - 1;
-		}
-		for (i = a; i <= z; i++)
-			memcpy(&shadow[i], src + (size_t)i * 8, 8);
-		u->rows[y].start = (u16)(a * 2);
-		u->rows[y].end = (u16)((z + 1) * 2);
-		any = true;
-	}
-	u->valid = true;
-	return any ? UI_CHANGED : UI_UNCHANGED;
-}
-
 /*
- * The same against the caller's grey plane: each row is converted, compared with the plane and stored there
- * where it differs. Spans start and end on even pixels, as ui_diff()'s.
+ * What changed, against the caller's grey plane: each row is converted, compared with the plane and stored there
+ * where it differs. Spans start and end on even pixels.
  */
-static enum ui_diff ui_diff_grey(struct epd_ui *u, const u8 *frame, u32 pitch, size_t len, u8 *grey,
-				 size_t stride, bool bgr, const u8 *gamma)
+static bool ui_diff_grey(struct epd_ui *u, const u8 *frame, u32 pitch, size_t len, u8 *grey, size_t stride,
+			 bool bgr, const u8 *gamma)
 {
 	EPD_SIMD_STATE;
 	bool any = false;
 	u32 y;
 
-	if (pitch < (size_t)u->w * 4 || (size_t)pitch * u->h > len)
-		return UI_UNREADABLE;
-	u->valid &= u->grey;
-	u->grey = true;
+	if (pitch < (size_t)u->w * 4 || (size_t)pitch * (u->h - 1) + (size_t)u->w * 4 > len)
+		return false;
 	epd_simd_begin();
 	for (y = 0; y < u->h; y++) {
 		const u8 *src = frame + (size_t)y * pitch;
@@ -201,7 +145,7 @@ static enum ui_diff ui_diff_grey(struct epd_ui *u, const u8 *frame, u32 pitch, s
 	}
 	epd_simd_end();
 	u->valid = true;
-	return any ? UI_CHANGED : UI_UNCHANGED;
+	return any;
 }
 
 static void ui_burst_reset(struct epd_ui *u)
@@ -237,13 +181,11 @@ static void ui_burst_merge(struct epd_ui *u)
 static void ui_transient_reset(struct epd_ui *u)
 {
 	memset(u->transient, 0, u->h * sizeof(*u->transient));
-	u->untracked = false;
 }
 
 static void ui_dirty_reset(struct epd_ui *u)
 {
 	memset(u->dirty, 0, u->h * sizeof(*u->dirty));
-	u->dirty_all = false;
 }
 
 static void ui_dirty_clean(struct epd_ui *u, const struct epd_request *r, int n)
@@ -460,23 +402,10 @@ static void ui_full_shown(struct epd_ui *u, u64 now)
 	ui_gc16_shown(u);
 }
 
-int epd_ui_seed(struct epd_ui *u, const u8 *rgba, u32 pitch, size_t len, u64 now)
-{
-	if (ui_diff(u, rgba, pitch, len) == UI_UNREADABLE) {
-		u->valid = false;
-		ui_full_shown(u, now);
-		return -EINVAL;
-	}
-	u->settled = 0;
-	ui_full_shown(u, now);
-	return 0;
-}
-
 /* the caller has drawn the whole frame into its grey plane */
 void epd_ui_seed_grey(struct epd_ui *u, u64 now)
 {
 	u->valid = true;
-	u->grey = true;
 	u->settled = 0;
 	ui_full_shown(u, now);
 }
@@ -510,16 +439,16 @@ static int ui_send(const struct epd_ui *u, const struct epd_ui_span *a, const st
 	return n;
 }
 
-static int ui_frame(struct epd_ui *u, const struct epd_ui_cfg *cfg, enum ui_diff diff, u64 now,
+static int ui_frame(struct epd_ui *u, const struct epd_ui_cfg *cfg, bool changed, u64 now,
 		    struct epd_request *out, int *cut)
 {
 	const struct ui_mode *m = ui_mode(cfg->mode);
 	struct ui_decision d;
-	bool tracked = diff == UI_CHANGED, jump = m->debounced && !cfg->burst_a2;
+	bool jump = m->debounced && !cfg->burst_a2;
 	int marker, n, i;
 
 	*cut = -1;
-	if (diff == UI_UNCHANGED)
+	if (!changed)
 		return 0;
 	ui_decide(u, cfg->mode, cfg->gc_interval, !jump, now, &d);
 	if (d.mode_changed)
@@ -528,15 +457,14 @@ static int ui_frame(struct epd_ui *u, const struct epd_ui_cfg *cfg, enum ui_diff
 
 	if (d.kind == UI_GC16) {
 		n = 1;
-		if (d.mode_changed || !tracked || u->dirty_all || u->flash_pending) {
+		if (d.mode_changed || u->flash_pending) {
 			ui_full_shown(u, now);
 			ui_upd(out, 0, 0, u->w, u->h, UI_GC_WF, UI_GC_FLAG, true, marker);
 		} else {
 			n = ui_send(u, u->dirty, u->rows, UI_GC_WF, UI_GC_FLAG, true, marker, out);
 			ui_gc16_shown(u);
 		}
-		if (tracked)
-			ui_burst_merge(u);
+		ui_burst_merge(u);
 		for (i = 0; i < n; i++)
 			out[i].jump = jump;
 		return n;
@@ -544,15 +472,6 @@ static int ui_frame(struct epd_ui *u, const struct epd_ui_cfg *cfg, enum ui_diff
 	if (d.kind == UI_TRANSIENT) {
 		u->settle_mode = cfg->mode;
 		m = cfg->fast_dither ? &ui_a2_dither : &ui_a2;
-	}
-	if (!tracked) {
-		u->untracked = true;
-		u->dirty_all = true;
-		ui_upd(out, 0, 0, u->w, u->h, m->wf, m->flag, false, marker);
-		out->once = d.kind == UI_TRANSIENT;
-		out->no_clean = !cfg->settle_full;
-		out->jump = jump;
-		return 1;
 	}
 	ui_spans_merge(u->h, u->dirty, u->rows);
 	u->big_pending = ui_burst_add(u, d.new_burst, ui_mode(cfg->mode)->debounced ? 0 : cfg->big_pct);
@@ -567,15 +486,9 @@ static int ui_frame(struct epd_ui *u, const struct epd_ui_cfg *cfg, enum ui_diff
 	return n;
 }
 
-int epd_ui_frame(struct epd_ui *u, const struct epd_ui_cfg *cfg, const u8 *rgba, u32 pitch, size_t len,
-		 u64 now, struct epd_request *out, int *cut)
-{
-	return ui_frame(u, cfg, ui_diff(u, rgba, pitch, len), now, out, cut);
-}
-
 /*
- * As epd_ui_frame(), but what changed is found in grey, and the grey plane is brought up to date on the way:
- * the updates returned need no conversion. A frame that can't be read leaves the plane alone.
+ * What changed is found in grey, and the grey plane is brought up to date on the way: the updates returned need
+ * no conversion. A frame that can't be read leaves the plane alone and asks for nothing.
  */
 int epd_ui_frame_grey(struct epd_ui *u, const struct epd_ui_cfg *cfg, const u8 *rgba, u32 pitch, size_t len,
 		      u8 *grey, size_t grey_stride, bool bgr, const u8 *gamma, u64 now, struct epd_request *out,
@@ -588,7 +501,7 @@ enum epd_ui_step epd_ui_step(struct epd_ui *u, const struct epd_ui_cfg *cfg, u64
 			     u64 *wait)
 {
 	const struct epd_ui_span *a, *b;
-	bool flash = u->flash_pending, gc16 = true, full = true, all;
+	bool flash = u->flash_pending, gc16 = true, full = true;
 	int wf, i;
 	u32 flag;
 	u64 quiet;
@@ -628,15 +541,13 @@ enum epd_ui_step epd_ui_step(struct epd_ui *u, const struct epd_ui_cfg *cfg, u64
 		u->settled = 0;
 		ui_burst_reset(u);
 	}
-	all = flash || u->untracked || (gc16 && u->gc_pending && u->dirty_all);
 	u->settle_mode = -1;
 	u->big_pending = false;
 	u->gc_pending &= !gc16;
-	if (all) {
+	if (flash) {
 		ui_upd(out, 0, 0, u->w, u->h, wf, flag, full, ui_marker(u));
 		*n = 1;
-		if (gc16)
-			ui_dirty_reset(u);
+		ui_dirty_reset(u);
 	} else {
 		*n = ui_send(u, a, b, wf, flag, full, ui_marker(u), out);
 		if (gc16)
