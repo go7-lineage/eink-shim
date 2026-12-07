@@ -17,7 +17,6 @@
 #include <drm/drm_managed.h>
 #include <drm/drm_modeset_helper_vtables.h>
 #include <drm/drm_probe_helper.h>
-#include <drm/drm_vblank.h>
 
 #include "onyx_epd_drv.h"
 
@@ -149,18 +148,6 @@ static const struct drm_plane_helper_funcs epd_plane_helper_funcs = {
 	.atomic_update = epd_plane_atomic_update,
 };
 
-static void epd_crtc_atomic_flush(struct drm_crtc *crtc, struct drm_atomic_state *state)
-{
-	struct drm_pending_vblank_event *event = crtc->state->event;
-
-	if (event) {
-		crtc->state->event = NULL;
-		spin_lock_irq(&crtc->dev->event_lock);
-		drm_crtc_send_vblank_event(crtc, event);
-		spin_unlock_irq(&crtc->dev->event_lock);
-	}
-}
-
 static void epd_touch_wake(struct onyx_epd *p, bool on)
 {
 	if (p->touch && device_can_wakeup(p->touch))
@@ -195,7 +182,6 @@ static void epd_crtc_atomic_disable(struct drm_crtc *crtc, struct drm_atomic_sta
 
 static const struct drm_crtc_helper_funcs epd_crtc_helper_funcs = {
 	.atomic_check = drm_crtc_helper_atomic_check,
-	.atomic_flush = epd_crtc_atomic_flush,
 	.atomic_enable = epd_crtc_atomic_enable,
 	.atomic_disable = epd_crtc_atomic_disable,
 };

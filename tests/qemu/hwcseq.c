@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -70,17 +71,26 @@ static void add(struct req *r, uint32_t obj, uint32_t prop, uint64_t val)
 static int commit(const struct kms *k, const struct req *r, bool modeset)
 {
 	struct drm_mode_atomic a = {
-		.flags = modeset ? DRM_MODE_ATOMIC_ALLOW_MODESET : 0,
+		.flags = modeset ? DRM_MODE_ATOMIC_ALLOW_MODESET : DRM_MODE_PAGE_FLIP_EVENT,
 		.count_objs = r->nobj,
 		.objs_ptr = (uintptr_t)r->objs,
 		.count_props_ptr = (uintptr_t)r->counts,
 		.props_ptr = (uintptr_t)r->props,
 		.prop_values_ptr = (uintptr_t)r->vals,
 	};
+	struct pollfd pfd = { .fd = k->fd, .events = POLLIN };
+	struct drm_event_vblank ev;
 
 	if (r->overflow)
 		return -E2BIG;
-	return ioctl(k->fd, DRM_IOCTL_MODE_ATOMIC, &a) ? -errno : 0;
+	if (ioctl(k->fd, DRM_IOCTL_MODE_ATOMIC, &a))
+		return -errno;
+	if (modeset)
+		return 0;
+	if (poll(&pfd, 1, 2000) != 1 || read(k->fd, &ev, sizeof(ev)) != (ssize_t)sizeof(ev) ||
+	    ev.base.type != DRM_EVENT_FLIP_COMPLETE)
+		return -ETIMEDOUT;
+	return 0;
 }
 
 static uint32_t buffer(const struct kms *k, uint32_t grey, bool fill)
