@@ -153,7 +153,7 @@ TEST(frame_template_source_start_pulse_over_data)
 	free(buf);
 }
 
-TEST(frame_copy_keeps_words_or_swaps_the_data_bytes)
+TEST(frame_copy_keeps_words_and_the_pitch_padding)
 {
 	const struct epd_timing *t = &fixture_timing;
 	u32 lt = epd_lt(t), rows = epd_rows(t), x, y;
@@ -161,25 +161,18 @@ TEST(frame_copy_keeps_words_or_swaps_the_data_bytes)
 	u32 *src = calloc(n, sizeof(*src));
 	u32 *dst = malloc(rows * pitch);
 	unsigned int seed = 3;
-	int swap;
 
 	for (i = 0; i < n; i++)
 		src[i] = test_rand(&seed) | test_rand(&seed) << 24;
-	for (swap = 0; swap < 2; swap++) {
-		memset(dst, 0x5a, rows * pitch);
-		epd_frame_copy(t, src, dst, pitch, swap);
-		for (y = 0; y < rows; y++) {
-			const u32 *d = dst + y * (pitch / 4);
+	memset(dst, 0x5a, rows * pitch);
+	epd_frame_copy(t, src, dst, pitch);
+	for (y = 0; y < rows; y++) {
+		const u32 *d = dst + y * (pitch / 4);
 
-			for (x = 0; x < lt; x++) {
-				u32 s = src[y * lt + x];
-				u32 want = swap ? (s & 0xffff0000u) | (s & 0xff) << 8 | (s >> 8 & 0xff) : s;
-
-				CHECK_EQ(d[x], want);
-			}
-			for (i = lt; i < pitch / 4; i++)
-				CHECK_EQ(d[i], 0x5a5a5a5a);
-		}
+		for (x = 0; x < lt; x++)
+			CHECK_EQ(d[x], src[y * lt + x]);
+		for (i = lt; i < pitch / 4; i++)
+			CHECK_EQ(d[i], 0x5a5a5a5a);
 	}
 	free(src);
 	free(dst);
@@ -211,16 +204,15 @@ static void frame_copy_rows_case(const struct epd_timing *t)
 	epd_frame_template(t, tmpl);
 	for (k = 0; k < 2; k++) {
 		memset(dst[k], 0x5a, rows * pitch);
-		epd_frame_copy(t, tmpl, dst[k], pitch, false);
+		epd_frame_copy(t, tmpl, dst[k], pitch);
 	}
 	for (k = 0; k < 40; k++) {
-		bool swap = k % 5 < 2;
 		unsigned int d = test_rand(&seed) % 2;
 
 		rows_frame(t, tmpl, src, now, &seed);
 		memset(want, 0x5a, rows * pitch);
-		epd_frame_copy(t, src, want, pitch, swap);
-		epd_frame_copy_rows(t, src, dst[d], pitch, swap, now, have[d]);
+		epd_frame_copy(t, src, want, pitch);
+		epd_frame_copy_rows(t, src, dst[d], pitch, now, have[d]);
 		CHECK_MEM(dst[d], want, rows * pitch);
 		CHECK_MEM(have[d], now, t->height);
 	}

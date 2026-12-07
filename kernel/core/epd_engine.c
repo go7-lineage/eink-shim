@@ -57,9 +57,7 @@ struct epd_engine {
 	bool gu_aa;
 	bool defer_a2;
 	bool swap;
-	bool dirty_rows;
 	bool neon_merge;
-	bool neon_rows;
 	u8 *row_now;		/* rows with data in last_buf */
 	u8 *row_act;
 	const u32 *last_buf;
@@ -1085,7 +1083,7 @@ static bool row_luts(const struct epd_engine *e, const u8 *on, int non, u32 y, c
 	u8 ids[ROW_LUTS];
 	int i, n = 0;
 
-	if (!e->neon_rows || npix % 16)
+	if (npix % 16)
 		return false;
 	for (i = 0; i < non; i++) {
 		const struct epd_lut *l = &e->lut[on[i]];
@@ -1132,7 +1130,7 @@ int epd_engine_tick(struct epd_engine *e, u32 *buf)
 	if (!epd_engine_busy(e))
 		return 0;
 
-	all = !e->dirty_rows || buf != e->last_buf;
+	all = buf != e->last_buf;
 	memset(act, 0, e->h);
 	for (i = 0; i <= EPD_IDLE; i++)
 		cur[i] = e->zero;
@@ -1303,19 +1301,9 @@ void epd_engine_set_swap(struct epd_engine *e, bool on)
 	e->swap = on;
 }
 
-void epd_engine_set_dirty_rows(struct epd_engine *e, bool on)
-{
-	e->dirty_rows = on;
-}
-
 void epd_engine_set_neon_merge(struct epd_engine *e, bool on)
 {
 	e->neon_merge = on;
-}
-
-void epd_engine_set_neon_rows(struct epd_engine *e, bool on)
-{
-	e->neon_rows = on;
 }
 
 const u8 *epd_engine_rows(const struct epd_engine *e)

@@ -93,10 +93,7 @@ struct onyx_epd {
 	bool link_primed;
 	struct drm_client_buffer *buf[EPD_NBUF];
 	void *buf_vaddr[EPD_NBUF];
-	u32 buf_handle[EPD_NBUF];
-	bool buf_held;
 	u8 *buf_rows[EPD_NBUF];
-	bool buf_rows_ok[EPD_NBUF];
 	u32 *frame;
 
 	struct task_struct *out_thread;
@@ -151,7 +148,6 @@ static inline bool epd_output_ready(struct onyx_epd *p)
 extern bool epd_param_ui;
 extern bool epd_param_settle_full;
 extern bool epd_param_swap_rg;
-extern bool epd_param_dirty_rows;
 extern const struct drm_driver epd_drm_driver;
 extern const struct file_operations ebc_fops;
 extern const struct attribute_group *epd_groups[];
@@ -171,13 +167,12 @@ int epd_temp_emit(struct onyx_epd *p, char *buf, int at);
 
 struct drm_device *epd_dsi_drm_device(struct device_node *dsi_np);
 int epd_setup_output(struct onyx_epd *p);
-void epd_out_hold(struct onyx_epd *p, bool hold);
 void epd_link_off(struct onyx_epd *p);
 void epd_link_off_work(struct work_struct *w);
 void epd_link_hint(struct onyx_epd *p);
 bool epd_out_idle(struct onyx_epd *p);
 void epd_out_drain(struct onyx_epd *p);
-void epd_queue_frame(struct onyx_epd *p, bool swap, const u8 *rows);
+void epd_queue_frame(struct onyx_epd *p, const u8 *rows);
 int epd_out_thread(void *data);
 
 const u8 *epd_fb_cached(struct onyx_epd *p, struct drm_framebuffer *fb);

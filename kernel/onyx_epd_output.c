@@ -25,35 +25,9 @@ static unsigned int frame_us;
 module_param(frame_us, uint, 0644);
 MODULE_PARM_DESC(frame_us, "time from one waveform frame to the next, 0 for the waveform's frame rate");
 
-static bool keep_mapped = true;
-module_param(keep_mapped, bool, 0644);
-MODULE_PARM_DESC(keep_mapped, "hold a handle on each output buffer, so that the DSI host keeps it mapped between frames");
-
-bool epd_param_dirty_rows = true;
-module_param_named(dirty_rows, epd_param_dirty_rows, bool, 0644);
-MODULE_PARM_DESC(dirty_rows, "pack and copy out only the panel rows that carry data or did in that buffer's last frame");
-
 bool epd_param_swap_rg = true;
 module_param_named(swap_rg, epd_param_swap_rg, bool, 0644);
 MODULE_PARM_DESC(swap_rg, "swap the two data bytes per word");
-
-void epd_out_hold(struct onyx_epd *p, bool hold)
-{
-	int i;
-
-	if (hold == p->buf_held)
-		return;
-	for (i = 0; i < EPD_NBUF; i++) {
-		if (hold) {
-			if (drm_gem_handle_create(p->client.file, p->buf[i]->gem, &p->buf_handle[i]))
-				p->buf_handle[i] = 0;
-		} else if (p->buf_handle[i]) {
-			drm_gem_handle_delete(p->client.file, p->buf_handle[i]);
-			p->buf_handle[i] = 0;
-		}
-	}
-	p->buf_held = hold;
-}
 
 void epd_link_off(struct onyx_epd *p)
 {
@@ -130,25 +104,20 @@ static bool epd_out_can_queue(struct onyx_epd *p)
 	return ok || kthread_should_stop();
 }
 
-static void epd_copy_frame(struct onyx_epd *p, int f, const u32 *src, bool swap, const u8 *rows)
+static void epd_copy_frame(struct onyx_epd *p, int f, const u32 *src, const u8 *rows)
 {
 	u64 t0 = ktime_get_ns();
 
-	if (rows && p->buf_rows_ok[f] && READ_ONCE(epd_param_dirty_rows)) {
-		epd_frame_copy_rows(&epd_timing_go7, src, p->buf_vaddr[f], p->buf[f]->pitch, swap, rows,
-				    p->buf_rows[f]);
+	if (rows) {
+		epd_frame_copy_rows(&epd_timing_go7, src, p->buf_vaddr[f], p->buf[f]->pitch, rows, p->buf_rows[f]);
 	} else {
-		epd_frame_copy(&epd_timing_go7, src, p->buf_vaddr[f], p->buf[f]->pitch, swap);
-		if (rows)
-			memcpy(p->buf_rows[f], rows, EPD_H);
-		else
-			memset(p->buf_rows[f], 0, EPD_H);
-		p->buf_rows_ok[f] = true;
+		epd_frame_copy(&epd_timing_go7, src, p->buf_vaddr[f], p->buf[f]->pitch);
+		memset(p->buf_rows[f], 0, EPD_H);
 	}
 	epd_stat(&p->st_copy, t0);
 }
 
-void epd_queue_frame(struct onyx_epd *p, bool swap, const u8 *rows)
+void epd_queue_frame(struct onyx_epd *p, const u8 *rows)
 {
 	int f;
 
@@ -160,7 +129,7 @@ void epd_queue_frame(struct onyx_epd *p, bool swap, const u8 *rows)
 	spin_unlock(&p->out_lock);
 	if (WARN_ON_ONCE(f < 0))
 		return;
-	epd_copy_frame(p, f, p->frame, swap, rows);
+	epd_copy_frame(p, f, p->frame, rows);
 	spin_lock(&p->out_lock);
 	epd_ring_end_fill(&p->ring);
 	spin_unlock(&p->out_lock);
@@ -220,7 +189,7 @@ int epd_out_thread(void *data)
 			continue;
 		}
 		if (null) {
-			epd_copy_frame(p, c, p->tmpl, false, NULL);
+			epd_copy_frame(p, c, p->tmpl, NULL);
 		} else {
 			wake_up(&p->out_wq);
 			if (!READ_ONCE(p->link_primed) && READ_ONCE(p->link_on)) {
@@ -230,7 +199,6 @@ int epd_out_thread(void *data)
 			epd_pace(p);
 		}
 
-		epd_out_hold(p, READ_ONCE(keep_mapped));
 		mutex_lock(&p->client.modeset_mutex);
 		drm_client_for_each_modeset(ms, &p->client)
 			if (ms->mode)
@@ -278,6 +246,7 @@ int epd_setup_output(struct onyx_epd *p)
 {
 	struct drm_device *out = epd_dsi_drm_device(p->dsi_np);
 	struct iosys_map map;
+	u32 handle;
 	int i, ret;
 
 	if (!out || !out->registered)
@@ -299,6 +268,8 @@ int epd_setup_output(struct onyx_epd *p)
 		if (ret)
 			goto err;
 		p->buf_vaddr[i] = map.vaddr;
+		epd_frame_copy(&epd_timing_go7, p->tmpl, map.vaddr, p->buf[i]->pitch);
+		drm_gem_handle_create(p->client.file, p->buf[i]->gem, &handle);
 	}
 	smp_store_release(&p->client_ok, true);
 	drm_info(&p->drm, "output on %s, buffer pitch %u\n", out->driver->name, p->buf[0]->pitch);

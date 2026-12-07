@@ -57,7 +57,6 @@ static void rig_init_wbf(struct rig *r, const struct epd_engine_cfg *cfg, const 
 		abort();
 	CHECK_EQ(err, 0);
 	epd_engine_set_neon_merge(r->e, true);
-	epd_engine_set_neon_rows(r->e, true);
 }
 
 static void rig_init_cfg(struct rig *r, const struct epd_engine_cfg *cfg)
@@ -283,7 +282,10 @@ TEST(engine_swap_packs_the_data_bytes_swapped)
 	rig_free(&b);
 }
 
-/* b tracks the rows with data, a rewrites every row: both must pack the same frames */
+/*
+ * b ticks into one buffer and rewrites only the rows with data; a takes turns with a second buffer, so that each
+ * tick rewrites every row: both must pack the same frames
+ */
 static void dirty_rows_step(struct rig *a, struct rig *b, int ticks)
 {
 	size_t n = epd_frame_words(&fixture_timing);
@@ -292,10 +294,15 @@ static void dirty_rows_step(struct rig *a, struct rig *b, int ticks)
 	int k;
 
 	for (k = 0; k < ticks; k++) {
-		int busy = epd_engine_tick(a->e, a->frame);
+		u32 *other = a->tmpl;
+		int busy;
 
+		a->tmpl = a->frame;
+		a->frame = other;
+		busy = epd_engine_tick(a->e, a->frame);
 		CHECK_EQ(epd_engine_tick(b->e, b->frame), busy);
-		CHECK_MEM(b->frame, a->frame, n * sizeof(u32));
+		if (busy)
+			CHECK_MEM(b->frame, a->frame, n * sizeof(u32));
 		rows = epd_engine_rows(b->e);
 		for (y = 0; busy && y < H; y++)
 			for (x = 0; x < W; x++)
@@ -317,7 +324,6 @@ TEST(engine_dirty_rows_packs_the_same_frames)
 
 	rig_init(&a);
 	rig_init(&b);
-	epd_engine_set_dirty_rows(b.e, true);
 	dirty_rows_submit(&a, &b, 0, 2, GC16, 9);
 	dirty_rows_step(&a, &b, 2);
 	dirty_rows_submit(&a, &b, 4, 2, DU, 15);
@@ -339,7 +345,6 @@ TEST(engine_dirty_rows_rewrites_a_new_buffer_whole)
 
 	rig_init(&a);
 	rig_init(&b);
-	epd_engine_set_dirty_rows(b.e, true);
 	dirty_rows_submit(&a, &b, 1, 2, GC16, 9);
 	dirty_rows_step(&a, &b, 1);
 	for (i = 0; i < n; i++)
@@ -1586,7 +1591,6 @@ static void twin_init(struct twin *t, unsigned int *seed)
 		epd_engine_set_aa_all(t->e[i], aa_all);
 		epd_engine_set_gu_aa(t->e[i], halo);
 		epd_engine_set_neon_merge(t->e[i], i == 1);
-		epd_engine_set_neon_rows(t->e[i], i == 1);
 	}
 }
 
