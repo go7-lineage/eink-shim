@@ -8,7 +8,6 @@ fails=0
 log() { echo "epd-test: $*"; }
 fail() { echo "epd-test: FAIL $*"; fails=$((fails + 1)); }
 S=/sys/devices/virtual/sepdc/debug
-P=/sys/bus/platform/devices/epd
 fake() { cat /sys/bus/platform/drivers/onyx-test-dsi/*/state 2>/dev/null; }
 fval() { fake | tr ' ' '\n' | sed -n "/^$1\$/{n;p;}"; }
 wait_for() {
@@ -35,7 +34,7 @@ settled() {
 }
 pattern() {
 	f0=$(fval frames)
-	echo "$*" > $P/test_pattern || fail "test_pattern $*"
+	echo "$*" > $S/test_pattern || fail "test_pattern $*"
 	if ! wait_for '[ "$(fval frames)" -gt "$f0" ] && settled' 30; then
 		fail "pattern $*: frames $f0 -> $(fval frames)"
 		cat $S/status
@@ -51,7 +50,7 @@ log "white: $(fake)"
 echo 2000 > /sys/module/onyx_epd/parameters/link_idle_ms
 grep -q "^sleep image loaded" $S/status || fail "sleep image: $(grep '^sleep' $S/status)"
 grep -q "^power-off image loaded, shutdown 0" $S/status || fail "power-off image: $(grep '^power-off' $S/status)"
-grep -q "usercode" /sys/bus/i2c/devices/*-003c/chipid || fail "tcon chipid"
+dmesg | grep -q "onyx-go7-tcon .* usercode" || fail "tcon id not logged"
 wait_for 'grep -q "temperature 24000 mC from temp_c (qcom_qg: -19), waveform range 20-30 C" $S/status' 5 ||
 	fail "temperature: $(grep temperature $S/status)"
 
@@ -61,7 +60,7 @@ pattern stripes
 pattern checker
 pattern diagonal
 log "patterns: $(fake)"
-echo bogus > $P/test_pattern 2>/dev/null && fail "bogus pattern accepted"
+echo bogus > $S/test_pattern 2>/dev/null && fail "bogus pattern accepted"
 
 d0=$(fval disables)
 wait_for '[ "$(fval disables)" -gt "$d0" ]' 10 || fail "link did not go off: $(fake)"
@@ -290,7 +289,7 @@ for m in 2 4 1 5 2 16 15 14 2 4 4 1 2 5 2 3 2; do
 	shift $((i % 5))
 	if [ $m = 3 ]; then
 		f0=$(fval frames)
-		echo "$1 3" > $P/test_pattern
+		echo "$1 3" > $S/test_pattern
 		wait_for settled 10 || fail "mode 3 left work behind"
 		[ "$(fval frames)" = "$f0" ] || fail "mode 3 sent frames"
 	else
@@ -333,7 +332,7 @@ echo freeze > /sys/power/state || fail "suspend"
 log "after idle suspend: $(fake)"
 pattern white
 f0=$(fval frames)
-for n in white black stripes; do echo "$n 14" > $P/test_pattern; done
+for n in white black stripes; do echo "$n 14" > $S/test_pattern; done
 echo freeze > /sys/power/state || fail "suspend while busy"
 wait_for settled 60 || { fail "not settled after a busy suspend"; cat $S/status; }
 [ "$(fval late)" = 0 ] || fail "$(fval late) commits reached the display controller while it was suspended"

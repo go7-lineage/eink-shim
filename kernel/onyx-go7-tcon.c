@@ -23,7 +23,6 @@ struct mxo {
 	struct i2c_client *client;
 	struct regulator_bulk_data supplies[NUM_SUPPLIES];
 	struct gpio_desc *reset, *done;
-	u32 idcode, usercode;
 };
 
 static int mxo_read_cmd(struct mxo *mxo, u8 cmd, u32 *val)
@@ -94,24 +93,11 @@ static void mxo_power_off(void *data)
 	regulator_bulk_disable(VDD3V, mxo->supplies);
 }
 
-static ssize_t chipid_show(struct device *dev, struct device_attribute *attr, char *buf)
-{
-	struct mxo *mxo = dev_get_drvdata(dev);
-
-	return sysfs_emit(buf, "0x%08x usercode 0x%08x\n", mxo->idcode, mxo->usercode);
-}
-static DEVICE_ATTR_RO(chipid);
-
-static struct attribute *mxo_attrs[] = {
-	&dev_attr_chipid.attr,
-	NULL
-};
-ATTRIBUTE_GROUPS(mxo);
-
 static int mxo_probe(struct i2c_client *client)
 {
 	struct device *dev = &client->dev;
 	struct mxo *mxo;
+	u32 idcode, usercode;
 	int i, ret;
 
 	mxo = devm_kzalloc(dev, sizeof(*mxo), GFP_KERNEL);
@@ -149,15 +135,14 @@ static int mxo_probe(struct i2c_client *client)
 		return ret;
 
 	usleep_range(10000, 11000);
-	ret = mxo_read_cmd(mxo, MXO_CMD_IDCODE, &mxo->idcode);
+	ret = mxo_read_cmd(mxo, MXO_CMD_IDCODE, &idcode);
 	if (!ret)
-		ret = mxo_read_cmd(mxo, MXO_CMD_USERCODE, &mxo->usercode);
+		ret = mxo_read_cmd(mxo, MXO_CMD_USERCODE, &usercode);
 	if (ret)
 		dev_warn(dev, "no answer on the configuration interface: %d\n", ret);
 	else
 		dev_info(dev, "%s (id 0x%08x) usercode 0x%08x\n",
-			 mxo->idcode == MXO1300_IDCODE ? "mxo1300" : "unknown FPGA", mxo->idcode,
-			 mxo->usercode);
+			 idcode == MXO1300_IDCODE ? "mxo1300" : "unknown FPGA", idcode, usercode);
 	return 0;
 }
 
@@ -187,7 +172,6 @@ static struct i2c_driver mxo_driver = {
 		.name = "onyx-go7-tcon",
 		.of_match_table = mxo_of_match,
 		.pm = pm_sleep_ptr(&mxo_pm_ops),
-		.dev_groups = mxo_groups,
 	},
 	.probe = mxo_probe,
 };

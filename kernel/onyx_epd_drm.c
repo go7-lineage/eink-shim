@@ -571,7 +571,6 @@ static struct platform_driver onyx_epd_driver = {
 	.driver = {
 		.name = "onyx-epd",
 		.of_match_table = onyx_epd_of_match,
-		.dev_groups = epd_groups,
 		.pm = pm_sleep_ptr(&onyx_epd_pm),
 	},
 };
