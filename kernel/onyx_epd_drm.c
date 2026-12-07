@@ -292,14 +292,6 @@ static int epd_reboot_notify(struct notifier_block *nb, unsigned long action, vo
 	return NOTIFY_DONE;
 }
 
-static int onyx_epd_suspend(struct device *dev)
-{
-	epd_hold(dev_get_drvdata(dev), EPD_SUSPEND_WAIT_MS, "suspend");
-	return 0;
-}
-
-static DEFINE_SIMPLE_DEV_PM_OPS(onyx_epd_pm, onyx_epd_suspend, NULL);
-
 static void epd_ui_free(void *data)
 {
 	epd_ui_release(data);
@@ -571,7 +563,6 @@ static struct platform_driver onyx_epd_driver = {
 	.driver = {
 		.name = "onyx-epd",
 		.of_match_table = onyx_epd_of_match,
-		.pm = pm_sleep_ptr(&onyx_epd_pm),
 	},
 };
 module_platform_driver(onyx_epd_driver);
