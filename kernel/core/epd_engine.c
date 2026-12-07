@@ -496,48 +496,27 @@ static void regal_aa_mark(struct epd_engine *e, struct epd_req *r)
 		r->mask[i] = (u8)(MASK_TODO | (r->mask[i] ? MASK_EDGE : 0));
 }
 
-static void halo_claim_px(struct epd_engine *e, const struct epd_req *r, const struct claim *c, struct claim *h)
-{
-	static const int dx[4] = { -1, 1, 0, 0 }, dy[4] = { 0, 0, -1, 1 };
-	const struct epd_update *u = &r->upd;
-	u32 x, y;
-	int k;
-
-	for (y = c->y0; y < c->y1; y++)
-		for (x = c->x0; x < c->x1; x++) {
-			u32 px = u->left + x, py = u->top + y;
-			size_t p = (size_t)py * e->w + px;
-
-			if (e->owner[p] != c->lut || e->state[p] >> 4 != 15 || (e->state[p] & 15) == 15)
-				continue;
-			for (k = 0; k < 4; k++) {
-				u32 qx = px + (u32)dx[k], qy = py + (u32)dy[k];
-				size_t q = (size_t)qy * e->w + qx;
-
-				if (qx >= e->w || qy >= e->h || e->owner[q] != EPD_IDLE || e->state[q] != 0xff)
-					continue;
-				e->owner[q] = (u8)h->lut;
-				claim_add(h, qx, qy);
-			}
-		}
-}
-
 struct merge_run {
 	struct epd_table *table, *aat, *fallback;
 	struct claim c, ca, busy;
 	bool aa, older;
 };
 
-#ifdef EPD_NEON
 /* the pixels of row ay, from x0 to x1, that src (or src beside them) marks: to the halo if idle and white */
 static void halo_row(struct epd_engine *e, struct claim *h, const u8 *src, u32 ay, u32 x0, u32 x1, bool beside)
 {
 	const u8 *state = e->state + (size_t)ay * e->w;
 	u8 *owner = e->owner + (size_t)ay * e->w;
-	u32 n = 0, a = ~0u, b = 0, x;
+	u32 x = x0;
 
-	x = x0 + epd_halo_row_neon(src + x0, state + x0, owner + x0, x1 - x0, (u8)h->lut, beside, &n, &a, &b);
-	claim_span(h, n, x0 + a, x0 + b, ay);
+#ifdef EPD_NEON
+	if (neon_merge(e)) {
+		u32 n = 0, a = ~0u, b = 0;
+
+		x += epd_halo_row_neon(src + x0, state + x0, owner + x0, x1 - x0, (u8)h->lut, beside, &n, &a, &b);
+		claim_span(h, n, x0 + a, x0 + b, ay);
+	}
+#endif
 	for (; x < x1; x++) {
 		if (!(beside ? src[(int)x - 1] | src[x + 1] : src[x]) || owner[x] != EPD_IDLE || state[x] != 0xff)
 			continue;
@@ -546,8 +525,11 @@ static void halo_row(struct epd_engine *e, struct claim *h, const u8 *src, u32 a
 	}
 }
 
-/* halo_claim_px(), a row of sources at a time: the pixels above, below and beside each go to the halo */
-static void halo_claim_neon(struct epd_engine *e, const struct epd_req *r, const struct claim *c, struct claim *h)
+/*
+ * The sources are c's pixels turning white; a row of them at a time, the idle white pixels above, below and beside
+ * each go to the halo h
+ */
+static void halo_claim(struct epd_engine *e, const struct epd_req *r, const struct claim *c, struct claim *h)
 {
 	EPD_SIMD_STATE;
 	const struct epd_update *u = &r->upd;
@@ -557,10 +539,13 @@ static void halo_claim_neon(struct epd_engine *e, const struct epd_req *r, const
 	memset(e->halo_src, 0, e->w + 64u);
 	epd_simd_begin();
 	for (y = c->y0; y < c->y1; y++) {
-		u32 ay = (u32)u->top + y, x;
+		u32 ay = (u32)u->top + y, x = x0;
 		const u8 *state = e->state + (size_t)ay * e->w, *owner = e->owner + (size_t)ay * e->w;
 
-		x = x0 + epd_halo_src_row_neon(state + x0, owner + x0, src + x0, x1 - x0, (u8)c->lut);
+#ifdef EPD_NEON
+		if (neon_merge(e))
+			x += epd_halo_src_row_neon(state + x0, owner + x0, src + x0, x1 - x0, (u8)c->lut);
+#endif
 		for (; x < x1; x++)
 			src[x] = owner[x] == c->lut && state[x] >> 4 == 15 && (state[x] & 15) != 15 ? 0xff : 0;
 		if (ay)
@@ -570,18 +555,6 @@ static void halo_claim_neon(struct epd_engine *e, const struct epd_req *r, const
 			halo_row(e, h, src, ay + 1, x0, x1, false);
 	}
 	epd_simd_end();
-}
-#endif
-
-static void halo_claim(struct epd_engine *e, const struct epd_req *r, const struct claim *c, struct claim *h)
-{
-#ifdef EPD_NEON
-	if (neon_merge(e)) {
-		halo_claim_neon(e, r, c, h);
-		return;
-	}
-#endif
-	halo_claim_px(e, r, c, h);
 }
 
 static void merge_span(struct epd_engine *e, struct epd_req *r, struct merge_run *m, u32 y, u32 x, u32 xe)
