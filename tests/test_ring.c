@@ -20,12 +20,12 @@ TEST(ring_starts_idle)
 	bool null;
 
 	epd_ring_init(&r);
-	CHECK(epd_ring_idle(&r));
+	CHECK(epd_ring_empty(&r));
 	CHECK(epd_ring_can_fill(&r));
 	CHECK(!epd_ring_has_work(&r));
 	CHECK_EQ(epd_ring_take(&r, true, &null), -1);
 	CHECK(!null);
-	CHECK(epd_ring_idle(&r));
+	CHECK(epd_ring_empty(&r));
 }
 
 TEST(ring_frame_goes_pending_inflight_shown)
@@ -37,18 +37,18 @@ TEST(ring_frame_goes_pending_inflight_shown)
 	epd_ring_init(&r);
 	f = epd_ring_begin_fill(&r);
 	CHECK(f >= 0);
-	CHECK(epd_ring_idle(&r));
+	CHECK(!epd_ring_empty(&r));
 	CHECK(!epd_ring_has_work(&r));
 	epd_ring_end_fill(&r);
-	CHECK(!epd_ring_idle(&r));
+	CHECK(!epd_ring_empty(&r));
 	CHECK(!epd_ring_can_fill(&r));
 	CHECK(epd_ring_has_work(&r));
 	CHECK_EQ(epd_ring_take(&r, true, &null), f);
 	CHECK(!null);
 	CHECK(epd_ring_can_fill(&r));
-	CHECK(!epd_ring_idle(&r));
+	CHECK(!epd_ring_empty(&r));
 	epd_ring_done(&r);
-	CHECK(epd_ring_idle(&r));
+	CHECK(epd_ring_empty(&r));
 	CHECK_EQ(r.shown, f);
 }
 
@@ -60,7 +60,6 @@ TEST(ring_is_empty_only_without_a_frame_in_any_stage)
 	epd_ring_init(&r);
 	CHECK(epd_ring_empty(&r));
 	CHECK(epd_ring_begin_fill(&r) >= 0);
-	CHECK(epd_ring_idle(&r));
 	CHECK(!epd_ring_empty(&r));
 	epd_ring_end_fill(&r);
 	CHECK(!epd_ring_empty(&r));
@@ -82,13 +81,13 @@ TEST(ring_link_request_sends_a_null_frame_only_when_the_link_is_off)
 	CHECK_EQ(epd_ring_take(&r, true, &null), -1);
 	CHECK(!null);
 	CHECK(!r.link_req);
-	CHECK(epd_ring_idle(&r));
+	CHECK(epd_ring_empty(&r));
 
 	r.link_req = true;
 	c = epd_ring_take(&r, false, &null);
 	CHECK(c >= 0);
 	CHECK(null);
-	CHECK(!epd_ring_idle(&r));
+	CHECK(!epd_ring_empty(&r));
 	epd_ring_done(&r);
 	CHECK_EQ(r.shown, c);
 }

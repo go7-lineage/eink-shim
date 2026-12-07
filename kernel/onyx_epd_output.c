@@ -45,19 +45,9 @@ bool epd_out_idle(struct onyx_epd *p)
 	bool idle;
 
 	spin_lock(&p->out_lock);
-	idle = epd_ring_idle(&p->ring);
+	idle = epd_ring_empty(&p->ring);
 	spin_unlock(&p->out_lock);
 	return idle;
-}
-
-static bool epd_out_empty(struct onyx_epd *p)
-{
-	bool empty;
-
-	spin_lock(&p->out_lock);
-	empty = epd_ring_empty(&p->ring);
-	spin_unlock(&p->out_lock);
-	return empty;
 }
 
 /*
@@ -66,7 +56,7 @@ static bool epd_out_empty(struct onyx_epd *p)
  */
 void epd_out_drain(struct onyx_epd *p)
 {
-	if (!wait_event_timeout(p->out_wq, epd_out_empty(p), msecs_to_jiffies(EPD_DRAIN_MS)))
+	if (!wait_event_timeout(p->out_wq, epd_out_idle(p), msecs_to_jiffies(EPD_DRAIN_MS)))
 		drm_warn(&p->drm, "output still has a frame after %d ms\n", EPD_DRAIN_MS);
 }
 
