@@ -3,7 +3,6 @@
 #include <linux/device.h>
 #include <linux/kernel.h>
 #include <linux/string.h>
-#include <linux/string_choices.h>
 #include <linux/vmalloc.h>
 
 #include "onyx_epd_drv.h"
@@ -44,8 +43,7 @@ static ssize_t status_show(struct device *dev, struct device_attribute *attr, ch
 {
 	struct onyx_epd *p = dev_get_drvdata(dev);
 	struct epd_ring ring;
-	bool busy, pmic, pmic_night, pmic_rb_ok, poweroff;
-	u8 pmic_rb[EPD_PMIC_NREGS];
+	bool busy, poweroff;
 	struct epd_sleep sl;
 	int n, queued;
 	u32 flashes, flash_drops;
@@ -53,10 +51,6 @@ static ssize_t status_show(struct device *dev, struct device_attribute *attr, ch
 	mutex_lock(&p->lock);
 	busy = p->eng && epd_engine_busy(p->eng);
 	queued = p->pl.q.n;
-	pmic = !!p->pmic;
-	pmic_night = p->pmic_night;
-	pmic_rb_ok = p->pmic_rb_ok;
-	memcpy(pmic_rb, p->pmic_rb, sizeof(pmic_rb));
 	mutex_unlock(&p->lock);
 	spin_lock(&p->out_lock);
 	ring = p->ring;
@@ -95,12 +89,6 @@ static ssize_t status_show(struct device *dev, struct device_attribute *attr, ch
 			   sl.image ? "loaded" : "missing", sl.n_shown, sl.n_full, sl.n_skipped);
 	n += sysfs_emit_at(buf, n, "power-off image %s, shutdown %d\n", poweroff ? "loaded" : "missing",
 			   sl.shutdown);
-	n += sysfs_emit_at(buf, n, "pmic night: %s", pmic ? str_on_off(pmic_night) : "unavailable");
-	if (pmic && pmic_rb_ok)
-		n += sysfs_emit_at(buf, n, ", chip reads %*ph", EPD_PMIC_NREGS, pmic_rb);
-	else if (pmic)
-		n += sysfs_emit_at(buf, n, ", chip reads -");
-	n += sysfs_emit_at(buf, n, "\n");
 	return n;
 }
 static DEVICE_ATTR_RO(status);

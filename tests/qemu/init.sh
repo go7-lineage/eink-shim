@@ -327,16 +327,6 @@ echo 0 > /sys/module/onyx_epd/parameters/aa_all || fail "aa_all 0"
 pattern diagonal 5
 pattern white 5
 log "pacing and repeat: $(fake)"
-grep -q "^pmic night: unavailable$" $S/status || fail "pmic line: $(tail -1 $S/status)"
-[ "$(cat /sys/module/onyx_epd/parameters/night_pmic)" = N ] || fail "night_pmic default: $(cat /sys/module/onyx_epd/parameters/night_pmic)"
-echo 1 > /sys/module/onyx_epd/parameters/night_pmic || fail "night_pmic 1"
-echo night > $S/ui_mode
-pattern white
-pattern black
-echo speed > $S/ui_mode
-echo 0 > /sys/module/onyx_epd/parameters/night_pmic || fail "night_pmic 0"
-grep -q "^pmic night: unavailable$" $S/status || fail "pmic line after night: $(tail -1 $S/status)"
-log "night_pmic: $(fake)"
 
 echo devices > /sys/power/pm_test
 echo freeze > /sys/power/state || fail "suspend"
