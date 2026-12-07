@@ -19,8 +19,6 @@
 #define UI_FLASH_MIN_MS		500
 #define UI_FLASH_QUIET_MS	150
 
-#define UI_STOCK_TEMP		20
-
 struct ui_mode {
 	const char *name;
 	int wf;
@@ -173,11 +171,6 @@ static void ui_spans_merge(u32 h, struct epd_ui_span *dst, const struct epd_ui_s
 	}
 }
 
-static void ui_burst_merge(struct epd_ui *u)
-{
-	ui_spans_merge(u->h, u->burst, u->rows);
-}
-
 static void ui_transient_reset(struct epd_ui *u)
 {
 	memset(u->transient, 0, u->h * sizeof(*u->transient));
@@ -294,7 +287,7 @@ static bool ui_burst_add(struct epd_ui *u, bool new_burst, int pct)
 
 	if (new_burst)
 		ui_burst_reset(u);
-	ui_burst_merge(u);
+	ui_spans_merge(u->h, u->burst, u->rows);
 	if (pct <= 0)
 		return false;
 	if (u->burst_frames < 0xffffffffu)
@@ -464,7 +457,7 @@ static int ui_frame(struct epd_ui *u, const struct epd_ui_cfg *cfg, bool changed
 			n = ui_send(u, u->dirty, u->rows, UI_GC_WF, UI_GC_FLAG, true, marker, out);
 			ui_gc16_shown(u);
 		}
-		ui_burst_merge(u);
+		ui_spans_merge(u->h, u->burst, u->rows);
 		for (i = 0; i < n; i++)
 			out[i].jump = jump;
 		return n;

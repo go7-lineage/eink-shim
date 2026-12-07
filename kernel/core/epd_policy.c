@@ -16,11 +16,6 @@ void epd_policy_init(struct epd_policy *p, bool du_a2_clean)
 	p->du_a2_clean = du_a2_clean;
 }
 
-static bool is_regal(int m)
-{
-	return epd_mode_is_regal(m);
-}
-
 void epd_policy_apply(struct epd_policy *p, const struct epd_request *in, struct epd_decision *out)
 {
 	int mode = in->mode, last = p->last_mode;
@@ -35,8 +30,8 @@ void epd_policy_apply(struct epd_policy *p, const struct epd_request *in, struct
 
 	if (mode == M_A2 || (in->flags & 0x8000))
 		full = true;
-	if (!in->no_clean && ((last == M_A2 && mode != M_A2) || (is_regal(last) && !is_regal(mode)) ||
-			      (last == M_DU && mode != M_DU)))
+	if (!in->no_clean && ((last == M_A2 && mode != M_A2) ||
+			      (epd_mode_is_regal(last) && !epd_mode_is_regal(mode)) || (last == M_DU && mode != M_DU)))
 		full = true;
 	if (p->du_a2_clean && mode == M_A2 && last != M_A2 && last != -1) {
 		mode = M_DU;

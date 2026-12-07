@@ -65,7 +65,7 @@ struct epd_engine {
 	struct epd_lut lut[EPD_NLUTS];
 	u32 seq, req_seq;
 	int active;
-	struct epd_req *wait_head, **wait_tail;
+	struct epd_req *wait_head;
 	struct epd_table *mode14[2];	/* partial, full */
 	struct epd_table **cache;	/* see cache_slot() */
 	u8 zero[256];
@@ -356,8 +356,6 @@ static void wait_append(struct epd_engine *e, struct epd_req *r)
 		pp = &(*pp)->next;
 	r->next = *pp;
 	*pp = r;
-	if (!r->next)
-		e->wait_tail = &r->next;
 }
 
 static bool older_overlaps(const struct epd_engine *e, const struct epd_req *r)
@@ -407,16 +405,6 @@ static int free_lut(const struct epd_engine *e, int skip)
 	return -1;
 }
 
-static void claim_add(struct claim *c, u32 x, u32 y)
-{
-	c->n++;
-	c->y0 = (u16)(y < c->y0 ? y : c->y0);
-	c->y1 = (u16)(y + 1 > c->y1 ? y + 1 : c->y1);
-	c->x0 = (u16)(x < c->x0 ? x : c->x0);
-	c->x1 = (u16)(x + 1 > c->x1 ? x + 1 : c->x1);
-}
-
-#ifdef EPD_NEON
 static void claim_span(struct claim *c, u32 n, u32 x0, u32 x1, u32 y)
 {
 	if (!n)
@@ -427,7 +415,11 @@ static void claim_span(struct claim *c, u32 n, u32 x0, u32 x1, u32 y)
 	c->x0 = (u16)(x0 < c->x0 ? x0 : c->x0);
 	c->x1 = (u16)(x1 > c->x1 ? x1 : c->x1);
 }
-#endif
+
+static void claim_add(struct claim *c, u32 x, u32 y)
+{
+	claim_span(c, 1, x, x + 1, y);
+}
 
 static struct epd_lut *activate(struct epd_engine *e, const struct claim *c, struct epd_table *table,
 				u32 left, u32 top, u32 marker)
@@ -748,7 +740,7 @@ static int merge(struct epd_engine *e, struct epd_req *r)
 	r->wait[1] = 0;
 	r->wait_any = false;
 
-	neon = neon_merge(e) && !(m.aa && m.fallback);
+	neon = neon_merge(e);
 	if (neon)
 		epd_simd_begin();
 	for (y = r->y0; y < r->y1; y++) {
@@ -812,8 +804,6 @@ static void supersede(struct epd_engine *e, const struct epd_update *u)
 			u32 marker = o->marker;
 
 			*pp = w->next;
-			if (!*pp)
-				e->wait_tail = pp;
 			req_free(w);
 			marker_complete(e, marker);
 			continue;
@@ -1211,7 +1201,6 @@ int epd_engine_tick(struct epd_engine *e, u32 *buf)
 		*ready_tail = r;
 		ready_tail = &r->next;
 	}
-	e->wait_tail = pp;
 	while (ready) {
 		u32 marker;
 
@@ -1311,11 +1300,6 @@ const u8 *epd_engine_rows(const struct epd_engine *e)
 	return e->row_now;
 }
 
-int epd_engine_get_cut(const struct epd_engine *e)
-{
-	return e->cfg.tables.cut;
-}
-
 struct epd_engine *epd_engine_create(const struct epd_engine_cfg *cfg, const u8 *wbf, size_t size,
 				     int *err)
 {
@@ -1329,7 +1313,6 @@ struct epd_engine *epd_engine_create(const struct epd_engine_cfg *cfg, const u8 
 		return NULL;
 	}
 	e->cfg = *cfg;
-	e->wait_tail = &e->wait_head;
 	ret = epd_wbf_parse(&e->wf, wbf, size);
 	if (ret)
 		goto err_free;

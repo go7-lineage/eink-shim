@@ -274,7 +274,7 @@ TEST(plane_ordered_dither_needs_no_warm_up)
 	CHECK_EQ(start(&r, EPD_CONV_Y1_ORDERED), 1);
 	run(&r);
 	memset(want, 0x80, sizeof(want));
-	epd_dither_y1_ordered(want, W, H, W, 0, 0);
+	epd_dither_y1_mask(want, W, H, W, 0, 0, 0);
 	for (y = 4; y < H; y++)
 		for (x = 24; x < 40; x++)
 			CHECK_EQ(epd_engine_level(r.e, x, y) >= 8, want[y * W + x] != 0);

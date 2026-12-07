@@ -22,14 +22,9 @@ static inline void epd_free(void *p)
 #ifdef EPD_NEON
 #include <asm/neon.h>
 #include <asm/simd.h>
-#ifdef scoped_ksimd
 #define EPD_SIMD_STATE		struct user_fpsimd_state epd_simd_st __maybe_unused __uninitialized
 #define epd_simd_begin()	kernel_neon_begin(&epd_simd_st)
 #define epd_simd_end()		kernel_neon_end(&epd_simd_st)
-#else
-#define epd_simd_begin()	kernel_neon_begin()
-#define epd_simd_end()		kernel_neon_end()
-#endif
 #endif
 #else
 #include <errno.h>

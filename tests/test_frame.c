@@ -87,34 +87,6 @@ TEST(frame_template_structure)
 	free(buf);
 }
 
-TEST(frame_encode_packs_two_bits_per_pixel)
-{
-	const struct epd_timing *t = &fixture_timing;
-	u32 lt = epd_lt(t), start = epd_data_start(t), x, y;
-	size_t n = epd_frame_words(t), px = (size_t)t->width * t->height, i;
-	u32 *tmpl = malloc(n * sizeof(*tmpl)), *buf = malloc(n * sizeof(*buf));
-	u8 *drive = malloc(px);
-
-	epd_frame_template(t, tmpl);
-	for (i = 0; i < px; i++)
-		drive[i] = (u8)(i * 7 + i / 5);
-	memset(buf, 0xa5, n * sizeof(*buf));
-	epd_frame_encode(t, tmpl, drive, buf);
-	for (y = 0; y < t->height; y++)
-		for (x = 0; x < t->width; x++) {
-			u32 w = buf[start + (size_t)y * lt + x / 8];
-
-			CHECK_EQ(w >> (14 - 2 * (x % 8)) & 3, drive[(size_t)y * t->width + x] & 3);
-		}
-	for (i = 0; i < n; i++)
-		CHECK_EQ(buf[i] & ~0xffffu, tmpl[i]);
-	for (i = 0; i < start; i++)
-		CHECK_EQ(buf[i], tmpl[i]);
-	free(tmpl);
-	free(buf);
-	free(drive);
-}
-
 TEST(frame_template_explicit_gate_clock)
 {
 	struct epd_timing t = fixture_timing;

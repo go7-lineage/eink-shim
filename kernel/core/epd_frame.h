@@ -5,7 +5,7 @@
 #include "epd_port.h"
 
 struct epd_timing {
-	u16 width, height, bitspanel;
+	u16 width, height;
 	u16 lsl, lbl, lel, ldl;
 	u16 fsl, fbl, fel;
 	u16 gdck_sta, lgonl;
@@ -38,7 +38,6 @@ static inline u32 epd_data_start(const struct epd_timing *t)
 }
 
 void epd_frame_template(const struct epd_timing *t, u32 *buf);
-void epd_frame_encode(const struct epd_timing *t, const u32 *tmpl, const u8 *drive, u32 *buf);
 void epd_frame_copy(const struct epd_timing *t, const u32 *src, u32 *dst, size_t pitch);
 void epd_frame_copy_rows(const struct epd_timing *t, const u32 *src, u32 *dst, size_t pitch, const u8 *now,
 			 u8 *have);

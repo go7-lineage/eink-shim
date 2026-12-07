@@ -95,12 +95,7 @@ static int epd_thread(void *data)
 		if (busy && !was_busy && !READ_ONCE(p->t_start))
 			WRITE_ONCE(p->t_start, ktime_get_ns());
 		if (busy && epd_output_ready(p)) {
-			if (!READ_ONCE(p->link_on)) {
-				spin_lock(&p->out_lock);
-				p->ring.link_req = true;
-				spin_unlock(&p->out_lock);
-				wake_up(&p->out_wq);
-			}
+			epd_link_hint(p);
 			epd_power_up(p);
 			epd_engine_set_swap(p->eng, READ_ONCE(epd_param_swap_rg));
 			t0 = ktime_get_ns();

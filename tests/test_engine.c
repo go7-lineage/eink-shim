@@ -621,12 +621,10 @@ TEST(engine_cut_shortens_a2_and_du)
 
 	c.tables.fill_zero = true;
 	rig_init_cfg(&r, &c);
-	CHECK_EQ(epd_engine_get_cut(r.e), 0);
 	CHECK_EQ(epd_engine_mode_frames(r.e, A2, true), n);
 	CHECK_EQ(epd_engine_set_cut(r.e, -1), -EINVAL);
 	CHECK_EQ(epd_engine_set_cut(r.e, 256), -EINVAL);
 	CHECK_EQ(epd_engine_set_cut(r.e, 2), 0);
-	CHECK_EQ(epd_engine_get_cut(r.e), 2);
 	CHECK_EQ(epd_engine_mode_frames(r.e, A2, true), n - 2);
 	CHECK_EQ(epd_engine_mode_frames(r.e, DU, true), (int)fixture_frames(1, 0) - 2);
 	CHECK_EQ(epd_engine_mode_frames(r.e, GC16, true), (int)fixture_frames(2, 0));
@@ -1543,7 +1541,7 @@ TEST(engine_defer_a2_only_between_a2_updates)
 #define NH	9
 
 static const struct epd_timing neon_timing = {
-	.width = NW, .height = NH, .bitspanel = 16,
+	.width = NW, .height = NH,
 	.lsl = 2, .lbl = 2, .lel = 2, .ldl = NW / 8,
 	.fsl = 1, .fbl = 1, .fel = 2,
 };

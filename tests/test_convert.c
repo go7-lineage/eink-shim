@@ -183,10 +183,10 @@ TEST(convert_ordered_dither_tiles_from_the_origin)
 
 	randomize(full, sizeof(full), 9);
 	memcpy(part, full, sizeof(part));
-	epd_dither_y1_ordered(full, 40, 24, 40, 0, 0);
+	epd_dither_y1_mask(full, 40, 24, 40, 0, 0, 0);
 	for (i = 0; i < sizeof(full); i++)
 		CHECK(full[i] == 0 || full[i] == 0xff);
-	epd_dither_y1_ordered(part + 5 * 40 + 11, 21, 13, 40, 11, 5);
+	epd_dither_y1_mask(part + 5 * 40 + 11, 21, 13, 40, 11, 5, 0);
 	for (y = 5; y < 18; y++)
 		CHECK_MEM(part + y * 40 + 11, full + y * 40 + 11, 21);
 }
@@ -266,7 +266,7 @@ TEST(convert_ordered_dither_coverage_follows_the_grey_level)
 
 		memset(tile, g, sizeof(tile));
 		for (y = 0; y < 8; y++)
-			epd_dither_y1_ordered(tile + y * 8, 8, 1, 8, 0, y);
+			epd_dither_y1_mask(tile + y * 8, 8, 1, 8, 0, y, 0);
 		for (i = 0; i < 64; i++)
 			white += tile[i] == 0xff;
 		CHECK(white >= prev);
@@ -402,7 +402,7 @@ TEST(quantize_update_picks_the_dither_by_flag)
 	memcpy(grey, src, sizeof(src));
 	memcpy(want, src, sizeof(src));
 	CHECK(epd_quantize_update(grey, 16, 0, 0, 16, 8, 0x2000 | EPD_CONV_Y1_ORDERED, err));
-	epd_dither_y1_ordered(want, 16, 8, 16, 0, 0);
+	epd_dither_y1_mask(want, 16, 8, 16, 0, 0, 0);
 	CHECK_MEM(grey, want, sizeof(grey));
 
 	memcpy(grey, src, sizeof(src));

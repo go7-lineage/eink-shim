@@ -12,7 +12,7 @@
 #define SDLE	(1u << 22)
 
 const struct epd_timing epd_timing_go7 = {
-	.width = 1264, .height = 1680, .bitspanel = 16,
+	.width = 1264, .height = 1680,
 	.lsl = 15, .lbl = 10, .lel = 30, .ldl = 158,
 	.fsl = 1, .fbl = 4, .fel = 14,
 };
@@ -78,24 +78,6 @@ void epd_frame_template(const struct epd_timing *t, u32 *buf)
 		p = orr(&tb, p, t->lel, SDSP);
 	}
 	orr(&tb, p, ((long)t->fel - 1) * lt + (t->lbl >> 1) + lt - t->lbl - 1, SDSP);
-}
-
-void epd_frame_encode(const struct epd_timing *t, const u32 *tmpl, const u8 *drive, u32 *buf)
-{
-	u32 lt = epd_lt(t), start = epd_data_start(t), x, y, k, w;
-	size_t n = epd_frame_words(t);
-
-	memcpy(buf, tmpl, n * sizeof(*buf));
-	for (y = 0; y < t->height; y++) {
-		const u8 *d = drive + (size_t)y * t->width;
-		u32 *row = buf + start + (size_t)y * lt;
-
-		for (x = 0; x < t->width / 8u; x++) {
-			for (w = 0, k = 0; k < 8; k++)
-				w |= (u32)(d[8 * x + k] & 3) << (14 - 2 * k);
-			row[x] |= w;
-		}
-	}
 }
 
 void epd_frame_copy(const struct epd_timing *t, const u32 *src, u32 *dst, size_t pitch)

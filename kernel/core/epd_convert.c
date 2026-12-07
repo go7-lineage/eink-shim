@@ -188,11 +188,6 @@ void epd_dither_y1_mask(u8 *buf, u32 w, u32 h, size_t stride, u32 x0, u32 y0, u3
 	}
 }
 
-void epd_dither_y1_ordered(u8 *buf, u32 w, u32 h, size_t stride, u32 x0, u32 y0)
-{
-	epd_dither_y1_mask(buf, w, h, stride, x0, y0, 0);
-}
-
 int epd_dither(u8 *buf, u32 w, u32 h, size_t stride, u32 flags, int *err)
 {
 	if (!(flags & 0x2000))
@@ -240,13 +235,9 @@ bool epd_quantize_update(u8 *grey, size_t stride, u32 left, u32 top, u32 w, u32 
 	if (!(flags & EPD_DITHER_FLAGS))
 		return false;
 	if ((flags & (EPD_CONV_Y1_ORDERED | 0x2000)) == (EPD_CONV_Y1_ORDERED | 0x2000)) {
-#ifdef EPD_NEON
 		epd_simd_begin();
 		epd_dither_y1_mask(dst, w, h, stride, left, top, EPD_CONV_Y1_KIND(flags));
 		epd_simd_end();
-#else
-		epd_dither_y1_mask(dst, w, h, stride, left, top, EPD_CONV_Y1_KIND(flags));
-#endif
 	} else {
 		epd_dither(dst, w, h, stride, flags, err);
 	}

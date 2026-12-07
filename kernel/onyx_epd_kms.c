@@ -106,8 +106,7 @@ static void epd_plane_atomic_update(struct drm_plane *plane, struct drm_atomic_s
 
 		epd_ui_gc_request(&r, EPD_W, EPD_H);
 		epd_submit(p, &r, 1, vaddr, fb->pitches[0], epd_fb_bgr(fb));
-		if (fb->format->cpp[0] == 4)
-			epd_ui_seed_grey(&p->ui, epd_now_ms());
+		epd_ui_seed_grey(&p->ui, epd_now_ms());
 	} else {
 		struct epd_request r[EPD_UI_MAX_RECTS];
 		int cut;
@@ -118,11 +117,8 @@ static void epd_plane_atomic_update(struct drm_plane *plane, struct drm_atomic_s
 		p->ui_cfg.settle_full = READ_ONCE(epd_param_settle_full);
 		p->ui_cfg.fast_dither = READ_ONCE(fast_dither);
 		p->ui_cfg.burst_a2 = READ_ONCE(burst_a2);
-		if (fb->format->cpp[0] != 4)
-			n = 0;
-		else
-			n = epd_ui_frame_grey(&p->ui, &p->ui_cfg, vaddr, fb->pitches[0], len, p->pl.in, EPD_W,
-					      epd_fb_bgr(fb), p->lut, epd_now_ms(), r, &cut);
+		n = epd_ui_frame_grey(&p->ui, &p->ui_cfg, vaddr, fb->pitches[0], len, p->pl.in, EPD_W, epd_fb_bgr(fb),
+				      p->lut, epd_now_ms(), r, &cut);
 
 		p->ui_us_last = div_u64(ktime_get_ns() - t0, 1000);
 		p->ui_us_max = max(p->ui_us_max, p->ui_us_last);

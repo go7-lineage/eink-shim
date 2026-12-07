@@ -7,7 +7,7 @@
 int LLVMFuzzerTestOneInput(const u8 *data, size_t size);
 
 static const struct epd_timing tiny = {
-	.width = 16, .height = 4, .bitspanel = 16,
+	.width = 16, .height = 4,
 	.lsl = 2, .lbl = 2, .lel = 2, .ldl = 2,
 	.fsl = 1, .fbl = 1, .fel = 2,
 };

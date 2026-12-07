@@ -31,7 +31,7 @@ const struct wbf_spec fixture_spec = {
 };
 
 const struct epd_timing fixture_timing = {
-	.width = 48, .height = 6, .bitspanel = 16,
+	.width = 48, .height = 6,
 	.lsl = 2, .lbl = 2, .lel = 2, .ldl = 6,
 	.fsl = 1, .fbl = 1, .fel = 2,
 };
