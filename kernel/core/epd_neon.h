@@ -39,15 +39,15 @@ u32 epd_repeat_row_neon(struct epd_repeat_row *k, u32 x, u32 xe);
 u32 epd_halo_src_row_neon(const u8 *state, const u8 *owner, u8 *src, u32 n, u8 lut);
 u32 epd_halo_row_neon(const u8 *src, const u8 *state, u8 *owner, u32 n, u8 lut, bool beside, u32 *cnt, u32 *x0,
 		      u32 *x1);
-void epd_target_row_neon(const u8 *src, u8 *dst, u32 n, const u8 *target16);
+u32 epd_target_row_neon(const u8 *src, u8 *dst, u32 n, const u8 *target16);
 void epd_or_row_neon(u8 *dst, const u8 *src, u32 n);
-void epd_aa_kind_row_neon(const u8 *state, const u8 *target, u8 *kind, u32 n, bool all, u8 white, u8 dark, u8 other);
-void epd_aa_mask_neon(u8 *mask, size_t n);
+u32 epd_aa_kind_row_neon(const u8 *state, const u8 *target, u8 *kind, u32 n, bool all, u8 white, u8 dark, u8 other);
+size_t epd_aa_mask_neon(u8 *mask, size_t n);
 void epd_row_luts_neon(const u8 *state, const u8 *owner, u32 *out, u32 npix, const u8 *ids,
 		       const u8 *const *t2, int n, bool swap);
 void epd_row_neon(const u8 *state, const u8 *owner, const u8 *const *cur, u32 *out, u32 npix, bool swap);
-bool epd_grey_diff_row_neon(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *gamma, u32 *first, u32 *last);
+u32 epd_grey_diff_row_neon(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *gamma, u32 *first, u32 *last);
 void epd_regal_aa_mark_neon(const u8 *levels, size_t stride, u32 w, u32 h, u8 *mark, int shift);
-void epd_threshold64_neon(u8 *buf, u32 w, const u8 *t64);
+u32 epd_threshold64_neon(u8 *buf, u32 w, const u8 *t64);
 
 #endif

@@ -3,7 +3,6 @@
  * UI refresh policy.
  */
 #include "epd_convert.h"
-#include "epd_neon.h"
 #include "epd_ui.h"
 
 /* frames closer than this belong to one burst */
@@ -121,11 +120,7 @@ static bool ui_diff_grey(struct epd_ui *u, const u8 *frame, u32 pitch, size_t le
 		u32 a = 0, z = 0;
 		bool changed;
 
-#ifdef EPD_NEON
-		changed = epd_grey_diff_row_neon(src, dst, u->w, bgr, gamma, &a, &z);
-#else
 		changed = epd_grey_diff_row(src, dst, u->w, bgr, gamma, &a, &z);
-#endif
 		if (!u->valid) {
 			a = 0;
 			z = u->w - 1;

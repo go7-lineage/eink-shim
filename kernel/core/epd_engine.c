@@ -435,7 +435,7 @@ static void regal_aa_mark(struct epd_engine *e, struct epd_req *r)
 {
 	EPD_SIMD_STATE;
 	const struct epd_update *u = &r->upd;
-	size_t n = (size_t)u->width * u->height, i;
+	size_t n = (size_t)u->width * u->height, i = 0;
 	u32 x, y;
 
 	if (neon_merge(e))
@@ -445,13 +445,12 @@ static void regal_aa_mark(struct epd_engine *e, struct epd_req *r)
 		const u8 *target = r->target + (size_t)y * u->width;
 		u8 *kind = e->mark + (size_t)y * u->width;
 
+		x = 0;
 #ifdef EPD_NEON
-		if (neon_merge(e)) {
-			epd_aa_kind_row_neon(state, target, kind, u->width, e->aa_all, AA_WHITE, AA_DARK, AA_OTHER);
-			continue;
-		}
+		if (neon_merge(e))
+			x = epd_aa_kind_row_neon(state, target, kind, u->width, e->aa_all, AA_WHITE, AA_DARK, AA_OTHER);
 #endif
-		for (x = 0; x < u->width; x++) {
+		for (; x < u->width; x++) {
 			u8 level = state[x] >> 4;
 
 			kind[x] = level == 15 ? AA_WHITE : e->aa_all || target[x] != level ? AA_DARK : AA_OTHER;
@@ -469,14 +468,13 @@ static void regal_aa_mark(struct epd_engine *e, struct epd_req *r)
 	}
 	if (neon_merge(e)) {
 		epd_simd_begin();
-		epd_aa_mask_neon(r->mask, n);
+		i = epd_aa_mask_neon(r->mask, n);
 		epd_simd_end();
-		return;
 	}
 #else
 	epd_regal_aa_mark(e->mark, u->width, u->width, u->height, r->mask, 0);
 #endif
-	for (i = 0; i < n; i++)
+	for (; i < n; i++)
 		r->mask[i] = (u8)(MASK_TODO | (r->mask[i] ? MASK_EDGE : 0));
 }
 
@@ -825,13 +823,12 @@ int epd_engine_submit(struct epd_engine *e, const struct epd_update *u, const u8
 		const u8 *src = grey8 + (size_t)(u->top + y) * stride + u->left;
 		u8 *dst = r->target + (size_t)y * u->width;
 
+		x = 0;
 #ifdef EPD_NEON
-		if (neon_merge(e)) {
-			epd_target_row_neon(src, dst, u->width, table->target);
-			continue;
-		}
+		if (neon_merge(e))
+			x = epd_target_row_neon(src, dst, u->width, table->target);
 #endif
-		for (x = 0; x < u->width; x++)
+		for (; x < u->width; x++)
 			dst[x] = table->target[src[x] >> 4];
 	}
 	if (neon_merge(e))

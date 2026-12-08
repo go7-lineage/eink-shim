@@ -484,7 +484,8 @@ TEST(neon_threshold_matches_scalar)
 	for (w = 0; w <= 200; w++) {
 		randomize(a, sizeof(a), 30 + w);
 		memcpy(b, a, sizeof(b));
-		epd_threshold64_neon(a, w, t64);
+		for (i = epd_threshold64_neon(a, w, t64); i < w; i++)
+			a[i] = a[i] > t64[i & 63] ? 0xff : 0;
 		for (i = 0; i < w; i++)
 			b[i] = b[i] > t64[i & 63] ? 0xff : 0;
 		CHECK_MEM(a, b, sizeof(a));
@@ -803,13 +804,15 @@ TEST(neon_regal_marking_rows_match_the_engine_rules)
 		memset(b, 0x5a, KN);
 		for (i = 0; i < n; i++)
 			a[i] = st[i] >> 4 == 15 ? 15 : all || tg[i] != st[i] >> 4 ? 0 : 16;
-		epd_aa_kind_row_neon(st, tg, b, n, all, 15, 0, 16);
+		for (i = epd_aa_kind_row_neon(st, tg, b, n, all, 15, 0, 16); i < n; i++)
+			b[i] = a[i];
 		CHECK_MEM(b, a, KN);
 		for (i = 0; i < KN; i++)
 			a[i] = b[i] = (u8)(test_rand(&seed) % 3 ? 0 : test_rand(&seed));
 		for (i = 0; i < n; i++)
 			a[i] = (u8)(EPD_MASK_TODO | (a[i] ? EPD_MASK_EDGE : 0));
-		epd_aa_mask_neon(b, n);
+		for (i = (u32)epd_aa_mask_neon(b, n); i < n; i++)
+			b[i] = a[i];
 		CHECK_MEM(b, a, KN);
 		rand_bytes(a, KN, &seed);
 		memcpy(b, a, KN);
@@ -820,7 +823,30 @@ TEST(neon_regal_marking_rows_match_the_engine_rules)
 	}
 }
 
-TEST(neon_grey_diff_row_matches_scalar)
+/* the grey diff row in plain C, as the reference for the NEON part */
+static bool grey_diff_model(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *gamma, u32 *first, u32 *last)
+{
+	u32 x, a = ~0u, z = 0;
+
+	for (x = 0; x < w; x++) {
+		const u8 *p = src + 4 * x;
+		u8 g = (u8)(((bgr ? 28u : 77u) * p[0] + 151u * p[1] + (bgr ? 77u : 28u) * p[2]) >> 8);
+
+		if (gamma)
+			g = gamma[g];
+		if (g == grey[x])
+			continue;
+		grey[x] = g;
+		if (a == ~0u)
+			a = x;
+		z = x;
+	}
+	*first = a;
+	*last = z;
+	return a != ~0u;
+}
+
+TEST(neon_grey_diff_row_matches_the_model)
 {
 	static u8 src[4 * KN], grey[2][KN], lut[256];
 	unsigned int seed = 10;
@@ -837,38 +863,19 @@ TEST(neon_grey_diff_row_matches_scalar)
 		rand_bytes(grey[0], KN, &seed);
 		if (k % 4) {
 			/* mostly the row it had, with a few pixels changed */
-			epd_convert_update(src, 4 * KN, grey[0], KN, 0, 0, n, 1, bgr, gamma);
+			(void)grey_diff_model(src, grey[0], n, bgr, gamma, &fa, &la);
 			for (i = test_rand(&seed) % 4; i > 0; i--)
 				grey[0][test_rand(&seed) % n] ^= 0x10;
 		}
 		memcpy(grey[1], grey[0], KN);
-		a = epd_grey_diff_row(src, grey[0], n, bgr, gamma, &fa, &la);
-		b = epd_grey_diff_row_neon(src, grey[1], n, bgr, gamma, &fb, &lb);
+		a = grey_diff_model(src, grey[0], n, bgr, gamma, &fa, &la);
+		b = epd_grey_diff_row(src, grey[1], n, bgr, gamma, &fb, &lb);
 		CHECK_EQ(b, a);
 		CHECK_MEM(grey[1], grey[0], KN);
 		if (a) {
 			CHECK_EQ(fb, fa);
 			CHECK_EQ(lb, la);
 		}
-	}
-}
-
-TEST(grey_diff_row_converts_like_the_update_conversion)
-{
-	static u8 src[4 * KN], a[KN], b[KN], lut[256];
-	unsigned int seed = 12;
-	u32 first, last, k;
-
-	rand_bytes(lut, 256, &seed);
-	for (k = 0; k < 8; k++) {
-		const u8 *gamma = k & 2 ? lut : NULL;
-
-		rand_bytes(src, sizeof(src), &seed);
-		memset(a, 0, KN);
-		memset(b, 0, KN);
-		epd_convert_update(src, 4 * KN, a, KN, 0, 0, KN, 1, k & 1, gamma);
-		(void)epd_grey_diff_row(src, b, KN, k & 1, gamma, &first, &last);
-		CHECK_MEM(b, a, KN);
 	}
 }
 
@@ -885,7 +892,8 @@ TEST(neon_target_row_matches_the_table)
 		memset(b, 0x5a, KN);
 		for (i = 0; i < n; i++)
 			a[i] = t[src[i] >> 4];
-		epd_target_row_neon(src, b, n, t);
+		for (i = epd_target_row_neon(src, b, n, t); i < n; i++)
+			b[i] = a[i];
 		CHECK_MEM(b, a, KN);
 	}
 }

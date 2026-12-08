@@ -12,10 +12,12 @@
 bool epd_grey_diff_row(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *gamma, u32 *first, u32 *last)
 {
 	const u32 k0 = bgr ? 28 : 77, k2 = bgr ? 77 : 28;
-	bool any = false;
-	u32 x;
+	u32 x = 0, a = ~0u, z = 0;
 
-	for (x = 0; x < w; x++) {
+#ifdef EPD_NEON
+	x = epd_grey_diff_row_neon(src, grey, w, bgr, gamma, &a, &z);
+#endif
+	for (; x < w; x++) {
 		const u8 *p = src + 4 * x;
 		u8 g = (u8)((k0 * p[0] + 151 * p[1] + k2 * p[2]) >> 8);
 
@@ -24,12 +26,13 @@ bool epd_grey_diff_row(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *gamma
 		if (g == grey[x])
 			continue;
 		grey[x] = g;
-		if (!any)
-			*first = x;
-		*last = x;
-		any = true;
+		if (a == ~0u)
+			a = x;
+		z = x;
 	}
-	return any;
+	*first = a;
+	*last = z;
+	return a != ~0u;
 }
 
 /* onyx_gamma_correction */
@@ -154,7 +157,7 @@ static u8 y1_threshold(u32 kind, u32 x, u32 y)
 
 void epd_dither_y1_mask(u8 *buf, u32 w, u32 h, size_t stride, u32 x0, u32 y0, u32 kind)
 {
-	u32 y, i;
+	u32 y, i, x;
 
 	for (y = 0; y < h; y++, buf += stride) {
 		u8 t[64];
@@ -165,11 +168,12 @@ void epd_dither_y1_mask(u8 *buf, u32 w, u32 h, size_t stride, u32 x0, u32 y0, u3
 		for (; i < 64; i += 8)
 			memcpy(t + i, t, 8);
 #ifdef EPD_NEON
-		epd_threshold64_neon(buf, w, t);
+		x = epd_threshold64_neon(buf, w, t);
 #else
-		for (u32 x = 0; x < w; x++)
-			buf[x] = buf[x] > t[x & 63] ? 0xff : 0;
+		x = 0;
 #endif
+		for (; x < w; x++)
+			buf[x] = buf[x] > t[x & 63] ? 0xff : 0;
 	}
 }
 
@@ -239,11 +243,7 @@ void epd_convert_update(const u8 *rgba, size_t rgba_stride, u8 *grey, size_t gre
 
 	epd_simd_begin();
 	for (y = 0; y < h; y++, src += rgba_stride, dst += grey_stride)
-#ifdef EPD_NEON
-		(void)epd_grey_diff_row_neon(src, dst, w, bgr, gamma, &first, &last);
-#else
 		(void)epd_grey_diff_row(src, dst, w, bgr, gamma, &first, &last);
-#endif
 	epd_simd_end();
 }
 

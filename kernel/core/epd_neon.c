@@ -14,14 +14,13 @@
 #endif
 
 /* thresholds repeat every 64 pixels */
-void epd_threshold64_neon(u8 *buf, u32 w, const u8 *t64)
+u32 epd_threshold64_neon(u8 *buf, u32 w, const u8 *t64)
 {
 	u32 x;
 
 	for (x = 0; x + 16 <= w; x += 16)
 		vst1q_u8(buf + x, vcgtq_u8(vld1q_u8(buf + x), vld1q_u8(t64 + (x & 63))));
-	for (; x < w; x++)
-		buf[x] = buf[x] > t64[x & 63] ? 0xff : 0;
+	return x;
 }
 
 static const u8 pow2[16] = { 1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128 };
@@ -243,15 +242,14 @@ u32 epd_halo_row_neon(const u8 *src, const u8 *state, u8 *owner, u32 n, u8 lut, 
 	return x;
 }
 
-void epd_target_row_neon(const u8 *src, u8 *dst, u32 n, const u8 *target16)
+u32 epd_target_row_neon(const u8 *src, u8 *dst, u32 n, const u8 *target16)
 {
 	const uint8x16_t t = vld1q_u8(target16);
 	u32 x;
 
 	for (x = 0; x + 16 <= n; x += 16)
 		vst1q_u8(dst + x, vqtbl1q_u8(t, vshrq_n_u8(vld1q_u8(src + x), 4)));
-	for (; x < n; x++)
-		dst[x] = target16[src[x] >> 4];
+	return x;
 }
 
 static __always_inline int uniform16(const u8 *owner, u8 o)
@@ -439,7 +437,7 @@ void epd_or_row_neon(u8 *dst, const u8 *src, u32 n)
 }
 
 /* Regal: white pixels, dark pixels that change (or all of them), and the other dark ones */
-void epd_aa_kind_row_neon(const u8 *state, const u8 *target, u8 *kind, u32 n, bool all, u8 white, u8 dark, u8 other)
+u32 epd_aa_kind_row_neon(const u8 *state, const u8 *target, u8 *kind, u32 n, bool all, u8 white, u8 dark, u8 other)
 {
 	const uint8x16_t every = vdupq_n_u8(all ? 0xff : 0);
 	u32 x;
@@ -451,14 +449,10 @@ void epd_aa_kind_row_neon(const u8 *state, const u8 *target, u8 *kind, u32 n, bo
 		vst1q_u8(kind + x, vbslq_u8(vceqq_u8(level, vdupq_n_u8(15)), vdupq_n_u8(white),
 					    vbslq_u8(moves, vdupq_n_u8(dark), vdupq_n_u8(other))));
 	}
-	for (; x < n; x++) {
-		const u8 level = state[x] >> 4;
-
-		kind[x] = level == 15 ? white : all || target[x] != level ? dark : other;
-	}
+	return x;
 }
 
-void epd_aa_mask_neon(u8 *mask, size_t n)
+size_t epd_aa_mask_neon(u8 *mask, size_t n)
 {
 	size_t i;
 
@@ -468,17 +462,15 @@ void epd_aa_mask_neon(u8 *mask, size_t n)
 		vst1q_u8(mask + i, vorrq_u8(vdupq_n_u8(EPD_MASK_TODO),
 					    vandq_u8(vtstq_u8(m, m), vdupq_n_u8(EPD_MASK_EDGE))));
 	}
-	for (; i < n; i++)
-		mask[i] = (u8)(EPD_MASK_TODO | (mask[i] ? EPD_MASK_EDGE : 0));
+	return i;
 }
 
-bool epd_grey_diff_row_neon(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *gamma, u32 *first, u32 *last)
+u32 epd_grey_diff_row_neon(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *gamma, u32 *first, u32 *last)
 {
-	const u8 c0 = bgr ? 28 : 77, c2 = bgr ? 77 : 28;
-	const uint8x8_t k0 = vdup_n_u8(c0), kg = vdup_n_u8(151), k2 = vdup_n_u8(c2);
+	const uint8x8_t k0 = vdup_n_u8(bgr ? 28 : 77), kg = vdup_n_u8(151), k2 = vdup_n_u8(bgr ? 77 : 28);
 	const uint8x16_t k64 = vdupq_n_u8(64);
 	uint8x16x4_t t[4];
-	u32 x, a = ~0u, z = 0;
+	u32 x;
 
 	if (gamma) {
 		t[0] = vld1q_u8_x4(gamma);
@@ -513,26 +505,11 @@ bool epd_grey_diff_row_neon(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *
 		if (!bits)
 			continue;
 		vst1q_u8(grey + x, g);
-		if (a == ~0u)
-			a = x + (u32)__builtin_ctzll(bits) / 4;
-		z = x + 15 - (u32)__builtin_clzll(bits) / 4;
+		if (*first == ~0u)
+			*first = x + (u32)__builtin_ctzll(bits) / 4;
+		*last = x + 15 - (u32)__builtin_clzll(bits) / 4;
 	}
-	for (; x < w; x++) {
-		const u8 *q = src + 4 * x;
-		u8 g = (u8)((c0 * q[0] + 151 * q[1] + c2 * q[2]) >> 8);
-
-		if (gamma)
-			g = gamma[g];
-		if (g == grey[x])
-			continue;
-		grey[x] = g;
-		if (a == ~0u)
-			a = x;
-		z = x;
-	}
-	*first = a;
-	*last = z;
-	return a != ~0u;
+	return x;
 }
 
 static __always_inline uint8x16_t load_pad(const u8 *p, u32 n, u8 fill)
