@@ -25,7 +25,6 @@ struct epd_decision {
 struct epd_policy {
 	int last_mode;
 	u32 last_flags;
-	bool du_a2_clean;
 	bool a2_once;
 };
 
@@ -35,10 +34,9 @@ struct epd_queue {
 	struct epd_decision q[EPD_QMAX];
 	int head, n;
 	u32 coalesced;
-	bool merge;
 };
 
-void epd_policy_init(struct epd_policy *p, bool du_a2_clean);
+void epd_policy_init(struct epd_policy *p);
 void epd_policy_apply(struct epd_policy *p, const struct epd_request *in, struct epd_decision *out);
 void epd_policy_apply_next(const struct epd_decision *first, const struct epd_request *in, struct epd_decision *out);
 void epd_policy_apply_group(struct epd_policy *p, const struct epd_request *in, int n, struct epd_decision *out);

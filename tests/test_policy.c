@@ -40,15 +40,15 @@ TEST(policy_first_update_passes_through)
 {
 	struct epd_policy p;
 
-	epd_policy_init(&p, true);
+	epd_policy_init(&p);
 	EXPECT(apply(&p, GC16, 0, 0), GC16, false, false);
-	epd_policy_init(&p, true);
+	epd_policy_init(&p);
 	EXPECT(apply(&p, GC16, 1, 0), GC16, true, false);
-	epd_policy_init(&p, true);
+	epd_policy_init(&p);
 	EXPECT(apply(&p, AUTO, 0, 0), GC16, false, false);
-	epd_policy_init(&p, true);
+	epd_policy_init(&p);
 	EXPECT(apply(&p, A2, 0, 0), A2, true, false);
-	epd_policy_init(&p, true);
+	epd_policy_init(&p);
 	EXPECT(apply(&p, DU, 0, 0x8000), DU, true, false);
 }
 
@@ -56,7 +56,7 @@ TEST(policy_leaving_du_is_a_full_barrier)
 {
 	struct epd_policy p;
 
-	epd_policy_init(&p, false);
+	epd_policy_init(&p);
 	apply(&p, DU, 0, 0);
 	EXPECT(apply(&p, DU, 0, 0), DU, false, false);
 	EXPECT(apply(&p, GC16, 0, 8), GC16, true, true);
@@ -67,23 +67,23 @@ TEST(policy_gc16_without_flag_8_is_fenced_from_du_and_a2)
 {
 	struct epd_policy p;
 
-	epd_policy_init(&p, false);
+	epd_policy_init(&p);
 	apply(&p, GC16, 0, 0);
-	EXPECT(apply(&p, A2, 0, 0), A2, true, true);
+	EXPECT(apply(&p, A2, 0, 0), DU, true, true);
 	EXPECT(apply(&p, GC16, 0, 0), GC16, true, true);
 	EXPECT(apply(&p, DU, 0, 0), DU, false, true);
 
-	epd_policy_init(&p, false);
+	epd_policy_init(&p);
 	apply(&p, GC16, 0, 8);
-	EXPECT(apply(&p, A2, 0, 0), A2, true, false);
-	EXPECT(apply(&p, GC16, 0, 8), GC16, true, false);
+	EXPECT(apply(&p, A2, 0, 0), DU, true, false);
+	EXPECT(apply(&p, GC16, 0, 8), GC16, true, true);
 }
 
 TEST(policy_auto_counts_as_gc16)
 {
 	struct epd_policy p;
 
-	epd_policy_init(&p, false);
+	epd_policy_init(&p);
 	apply(&p, AUTO, 0, 0);
 	EXPECT(apply(&p, DU, 0, 0), DU, false, true);
 	EXPECT(apply(&p, AUTO, 0, 0), GC16, true, true);
@@ -93,7 +93,7 @@ TEST(policy_leaving_regal_is_full)
 {
 	struct epd_policy p;
 
-	epd_policy_init(&p, false);
+	epd_policy_init(&p);
 	apply(&p, REGAL, 0, 0);
 	EXPECT(apply(&p, 16, 0, 0), 16, false, false);
 	EXPECT(apply(&p, GC16, 0, 8), GC16, true, false);
@@ -103,16 +103,11 @@ TEST(policy_a2_entry_is_du_when_cleaning)
 {
 	struct epd_policy p;
 
-	epd_policy_init(&p, true);
+	epd_policy_init(&p);
 	apply(&p, GC16, 0, 8);
 	EXPECT(apply(&p, A2, 0, 0), DU, true, false);
 	EXPECT(apply(&p, A2, 0, 0), A2, true, false);
 	EXPECT(apply(&p, GC16, 0, 8), GC16, true, true);
-
-	epd_policy_init(&p, false);
-	apply(&p, GC16, 0, 8);
-	EXPECT(apply(&p, A2, 0, 0), A2, true, false);
-	EXPECT(apply(&p, GC16, 0, 8), GC16, true, false);
 }
 
 TEST(policy_a2_repeats_unless_asked_once)
@@ -121,7 +116,7 @@ TEST(policy_a2_repeats_unless_asked_once)
 	struct epd_decision d[2];
 	struct epd_policy p;
 
-	epd_policy_init(&p, true);
+	epd_policy_init(&p);
 	CHECK_EQ(apply(&p, A2, 0, 0).upd.repeat, true);
 	CHECK_EQ(apply(&p, GC16, 0, 0).upd.repeat, false);
 	CHECK_EQ(apply(&p, A2, 0, 0).upd.repeat, false);
@@ -150,24 +145,24 @@ TEST(policy_no_clean_keeps_the_update_as_asked_after_a_fast_one)
 	size_t i;
 
 	for (i = 0; i < ARRAY_LEN(fast); i++) {
-		epd_policy_init(&p, true);
+		epd_policy_init(&p);
 		apply(&p, fast[i], 0, 0);
 		epd_policy_apply(&p, &r, &d);
 		CHECK_EQ(d.upd.full, false);
 		CHECK_EQ(d.barrier, fast[i] != REGAL);
 
-		epd_policy_init(&p, true);
+		epd_policy_init(&p);
 		apply(&p, fast[i], 0, 0);
 		r.update_mode = 1;
 		epd_policy_apply(&p, &r, &d);
 		CHECK_EQ(d.upd.full, true);
 		r.update_mode = 0;
 
-		epd_policy_init(&p, true);
+		epd_policy_init(&p);
 		apply(&p, fast[i], 0, 0);
 		EXPECT(apply(&p, GC16, 0, 0), GC16, true, fast[i] != REGAL);
 	}
-	epd_policy_init(&p, true);
+	epd_policy_init(&p);
 	r.mode = A2;
 	epd_policy_apply(&p, &r, &d);
 	CHECK_EQ(d.upd.full, true);
@@ -199,10 +194,11 @@ TEST(policy_group_after_a2_is_full_everywhere)
 	struct epd_policy p;
 	int i;
 
-	epd_policy_init(&p, false);
+	epd_policy_init(&p);
 	apply(&p, A2, 0, 0);
 	apply_group(&p, AUTO, 0, d);
-	for (i = 0; i < 3; i++)
+	EXPECT(d[0], GC16, true, true);
+	for (i = 1; i < 3; i++)
 		EXPECT(d[i], GC16, true, false);
 	apply_group(&p, AUTO, 0, d);
 	for (i = 0; i < 3; i++)
@@ -215,7 +211,7 @@ TEST(policy_group_enters_a2_as_du_everywhere)
 	struct epd_policy p;
 	int i;
 
-	epd_policy_init(&p, true);
+	epd_policy_init(&p);
 	apply(&p, GC16, 0, 8);
 	apply_group(&p, A2, 0, d);
 	for (i = 0; i < 3; i++)
@@ -230,7 +226,7 @@ TEST(policy_group_barrier_is_only_on_the_first)
 	struct epd_decision d[3];
 	struct epd_policy p;
 
-	epd_policy_init(&p, false);
+	epd_policy_init(&p);
 	apply(&p, DU, 0, 0);
 	apply_group(&p, AUTO, 0, d);
 	EXPECT(d[0], GC16, true, true);
@@ -247,7 +243,7 @@ TEST(policy_jump_waits_for_the_engine_with_all_its_strips)
 	struct epd_decision d[2], plain;
 	struct epd_policy p;
 
-	epd_policy_init(&p, true);
+	epd_policy_init(&p);
 	apply(&p, AUTO, 0, 0);
 	memset(d, 0xee, sizeof(d));
 	epd_policy_apply_group(&p, r, 2, d);
@@ -279,7 +275,7 @@ TEST(queue_is_fifo)
 	for (i = 0; i < 40; i++) {
 		d = dec(0, 0, 8, 8, GC16, false, i);
 		epd_queue_push(&q, &d);
-		d = dec(0, 0, 8, 8, GC16, false, 100 + i);
+		d = dec(0, 0, 8, 8, REGAL, false, 100 + i);
 		epd_queue_push(&q, &d);
 		CHECK(epd_queue_pop(&q, true, &out));
 		CHECK_EQ(out.upd.marker, i);
@@ -298,7 +294,7 @@ TEST(queue_barrier_waits_for_the_engine)
 	epd_queue_init(&q);
 	d.barrier = true;
 	epd_queue_push(&q, &d);
-	d = dec(0, 0, 8, 8, GC16, false, 2);
+	d = dec(0, 0, 8, 8, REGAL, false, 2);
 	epd_queue_push(&q, &d);
 	CHECK(!epd_queue_pop(&q, true, &out));
 	CHECK_EQ(q.n, 2);
@@ -314,7 +310,6 @@ TEST(queue_keeps_overlapping_updates_apart)
 	struct epd_decision d, out;
 
 	epd_queue_init(&q);
-	q.merge = true;
 	d = dec(10, 10, 20, 20, DU, false, 1);
 	epd_queue_push(&q, &d);
 	d = dec(25, 5, 10, 10, DU, false, 2);
@@ -335,7 +330,6 @@ TEST(queue_absorbs_an_update_inside_a_queued_one)
 	struct epd_decision d, out;
 
 	epd_queue_init(&q);
-	q.merge = true;
 	d = dec(10, 10, 20, 20, GC16, false, 1);
 	epd_queue_push(&q, &d);
 	d = dec(40, 40, 4, 4, GC16, false, 2);
@@ -370,7 +364,6 @@ TEST(queue_joins_updates_that_tile)
 
 	for (i = 0; i < 4; i++) {
 		epd_queue_init(&q);
-		q.merge = true;
 		d = dec(10, 10, 20, 20, A2, true, 1);
 		epd_queue_push(&q, &d);
 		d = dec(at[i][0], at[i][1], at[i][2], at[i][3], A2, true, 2);
@@ -390,7 +383,6 @@ TEST(queue_only_joins_the_same_kind)
 	struct epd_decision d;
 
 	epd_queue_init(&q);
-	q.merge = true;
 	d = dec(200, 100, 4, 4, DU, false, 3);
 	epd_queue_push(&q, &d);
 	d = dec(100, 100, 4, 4, GC16, false, 4);
@@ -421,7 +413,6 @@ TEST(queue_grey_update_replaces_queued_fast_updates_it_covers)
 	struct epd_decision d, out;
 
 	epd_queue_init(&q);
-	q.merge = true;
 	d = dec(0, 0, 8, 8, GC16, false, 1);
 	epd_queue_push(&q, &d);
 	d = dec(10, 10, 20, 20, DU, true, 2);
@@ -450,7 +441,6 @@ TEST(queue_grey_update_takes_over_the_barrier_of_the_last_one_it_replaces)
 	struct epd_decision d, out;
 
 	epd_queue_init(&q);
-	q.merge = true;
 	d = dec(10, 10, 20, 20, DU, true, 2);
 	d.barrier = true;
 	epd_queue_push(&q, &d);
@@ -479,7 +469,6 @@ TEST(queue_keeps_queued_updates_a_new_one_does_not_replace)
 	struct epd_decision d;
 
 	epd_queue_init(&q);
-	q.merge = true;
 	d = dec(10, 10, 20, 20, A2, true, 1);
 	epd_queue_push(&q, &d);
 	d = dec(11, 0, 40, 40, GC16, false, 2);
@@ -490,24 +479,6 @@ TEST(queue_keeps_queued_updates_a_new_one_does_not_replace)
 	epd_queue_push(&q, &d);
 	CHECK_EQ(q.n, 4);
 	d = dec(0, 0, 60, 60, GC16, true, 5);
-	epd_queue_push(&q, &d);
-	CHECK_EQ(q.n, 2);
-
-	epd_queue_init(&q);
-	d = dec(10, 10, 20, 20, A2, true, 1);
-	epd_queue_push(&q, &d);
-	d = dec(0, 0, 40, 40, GC16, true, 2);
-	epd_queue_push(&q, &d);
-	CHECK_EQ(q.n, 2);
-}
-
-TEST(queue_does_not_merge_unless_enabled)
-{
-	struct epd_queue q;
-	struct epd_decision d = dec(10, 10, 20, 20, DU, false, 1);
-
-	epd_queue_init(&q);
-	epd_queue_push(&q, &d);
 	epd_queue_push(&q, &d);
 	CHECK_EQ(q.n, 2);
 }
@@ -555,7 +526,6 @@ TEST(queue_does_not_merge_rectangles_that_only_touch)
 
 	for (i = 0; i < 4; i++) {
 		epd_queue_init(&q);
-		q.merge = true;
 		d = dec(10, 10, 20, 20, DU, false, 1);
 		epd_queue_push(&q, &d);
 		d = dec(at[i][0], at[i][1], 10, 10, DU, false, 2);
@@ -579,7 +549,6 @@ TEST(queue_partial_jumps_wait_as_one_box)
 	struct epd_decision d, out;
 
 	epd_queue_init(&q);
-	q.merge = true;
 	d = jump(0, 0, 8, 8, GC16, false, 1, true);
 	epd_queue_push(&q, &d);
 	d = jump(16, 20, 8, 4, GC16, false, 2, false);
@@ -606,7 +575,6 @@ TEST(queue_jump_joins_only_partial_jumps_of_its_kind_at_the_tail)
 	struct epd_decision d;
 
 	epd_queue_init(&q);
-	q.merge = true;
 	d = jump(0, 0, 8, 8, GC16, true, 1, true);
 	epd_queue_push(&q, &d);
 	d = jump(16, 20, 8, 4, GC16, true, 2, true);

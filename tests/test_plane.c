@@ -27,7 +27,7 @@ static void plane_rig_init(struct plane_rig *r)
 	int err = 0;
 
 	memset(r, 0, sizeof(*r));
-	CHECK_EQ(epd_plane_init(&r->pl, W, H, true), 0);
+	CHECK_EQ(epd_plane_init(&r->pl, W, H), 0);
 	r->frame = malloc(n * sizeof(u32));
 	epd_frame_template(&fixture_timing, r->frame);
 	r->e = epd_engine_create(&c, b->data, b->size, &err);
@@ -99,13 +99,12 @@ TEST(plane_init_validates_and_starts_white)
 	struct epd_plane pl;
 	size_t i;
 
-	CHECK_EQ(epd_plane_init(&pl, 0, 4, true), -EINVAL);
-	CHECK_EQ(epd_plane_init(&pl, 4, 0, true), -EINVAL);
+	CHECK_EQ(epd_plane_init(&pl, 0, 4), -EINVAL);
+	CHECK_EQ(epd_plane_init(&pl, 4, 0), -EINVAL);
 	epd_plane_release(&pl);
-	CHECK_EQ(epd_plane_init(&pl, W, H, true), 0);
+	CHECK_EQ(epd_plane_init(&pl, W, H), 0);
 	for (i = 0; i < W * H; i++)
 		CHECK_EQ(pl.grey[i], 0xff);
-	CHECK(pl.q.merge);
 	epd_plane_release(&pl);
 	epd_plane_release(&pl);
 }

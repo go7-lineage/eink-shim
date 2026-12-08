@@ -16,7 +16,7 @@ struct epd_plane {
 	struct epd_queue q;
 };
 
-int epd_plane_init(struct epd_plane *pl, u32 w, u32 h, bool du_a2_clean);
+int epd_plane_init(struct epd_plane *pl, u32 w, u32 h);
 void epd_plane_release(struct epd_plane *pl);
 void epd_plane_push(struct epd_plane *pl, const struct epd_request *r, int n);
 bool epd_plane_pop(struct epd_plane *pl, struct epd_engine *e, u32 conv, struct epd_decision *d, int *ret);

@@ -439,7 +439,7 @@ static int onyx_epd_probe(struct platform_device *pdev)
 		if (!p->buf_rows[i])
 			return -ENOMEM;
 	}
-	ret = epd_plane_init(&p->pl, EPD_W, EPD_H, true);
+	ret = epd_plane_init(&p->pl, EPD_W, EPD_H);
 	if (ret)
 		return ret;
 	ret = devm_add_action_or_reset(dev, epd_plane_free, &p->pl);

@@ -9,11 +9,10 @@
 #define M_A2	EPD_MODE_A2
 #define M_AUTO	0xff
 
-void epd_policy_init(struct epd_policy *p, bool du_a2_clean)
+void epd_policy_init(struct epd_policy *p)
 {
 	memset(p, 0, sizeof(*p));
 	p->last_mode = -1;
-	p->du_a2_clean = du_a2_clean;
 }
 
 void epd_policy_apply(struct epd_policy *p, const struct epd_request *in, struct epd_decision *out)
@@ -24,7 +23,7 @@ void epd_policy_apply(struct epd_policy *p, const struct epd_request *in, struct
 	barrier = (last == M_DU && mode != M_DU) ||
 		  (last == M_GC16 && !(p->last_flags & 8) && (mode == M_DU || mode == M_A2)) ||
 		  (mode == M_GC16 && !(in->flags & 8) && (last == M_DU || last == M_A2)) ||
-		  (p->du_a2_clean && mode != M_A2 && last == M_A2) || in->jump;
+		  (mode != M_A2 && last == M_A2) || in->jump;
 	if (mode == M_AUTO)
 		mode = M_GC16;
 
@@ -33,7 +32,7 @@ void epd_policy_apply(struct epd_policy *p, const struct epd_request *in, struct
 	if (!in->no_clean && ((last == M_A2 && mode != M_A2) ||
 			      (epd_mode_is_regal(last) && !epd_mode_is_regal(mode)) || (last == M_DU && mode != M_DU)))
 		full = true;
-	if (p->du_a2_clean && mode == M_A2 && last != M_A2 && last != -1) {
+	if (mode == M_A2 && last != M_A2 && last != -1) {
 		mode = M_DU;
 		full = true;
 	}
@@ -174,9 +173,9 @@ void epd_queue_push(struct epd_queue *q, const struct epd_decision *d)
 	struct queue_rect a, b, box;
 	int i;
 
-	if (q->merge && !queue_fast(&in))
+	if (!queue_fast(&in))
 		in.barrier |= queue_drop_covered(q, &in);
-	for (i = q->n - 1; q->merge && (!in.barrier || in.jump) && i >= 0; i--) {
+	for (i = q->n - 1; (!in.barrier || in.jump) && i >= 0; i--) {
 		t = queue_at(q, i);
 		if (!queue_same_kind(t, &in))
 			break;

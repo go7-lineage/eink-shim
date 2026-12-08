@@ -2,7 +2,7 @@
 #include "epd_convert.h"
 #include "epd_plane.h"
 
-int epd_plane_init(struct epd_plane *pl, u32 w, u32 h, bool du_a2_clean)
+int epd_plane_init(struct epd_plane *pl, u32 w, u32 h)
 {
 	size_t n = (size_t)w * h;
 
@@ -21,9 +21,8 @@ int epd_plane_init(struct epd_plane *pl, u32 w, u32 h, bool du_a2_clean)
 	}
 	memset(pl->grey, 0xff, n);
 	memset(pl->in, 0xff, n);
-	epd_policy_init(&pl->pol, du_a2_clean);
+	epd_policy_init(&pl->pol);
 	epd_queue_init(&pl->q);
-	pl->q.merge = true;
 	return 0;
 }
 
