@@ -1,3 +1,9 @@
+prebuilt_etc {
+    name: "privapp-permissions-einkshim.xml",
+    src: "privapp-permissions-einkshim.xml",
+    sub_dir: "permissions",
+}
+
 android_app {
     name: "EinkSettings",
     srcs: ["src/**/*.java"],
@@ -6,6 +12,7 @@ android_app {
     platform_apis: true,
     certificate: "platform",
     privileged: true,
+    required: ["privapp-permissions-einkshim.xml"],
     static_libs: [
         "SettingsLibCollapsingToolbarBaseActivity",
         "SettingsLibFooterPreference",
