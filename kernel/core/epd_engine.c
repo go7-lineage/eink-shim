@@ -222,8 +222,7 @@ static int build_table(struct epd_engine *e, struct epd_table **slotp, int slot,
 		n = epd_tables4(src, nfr, e->wf.levels, slot, &e->cfg.tables, ct->t, p4);
 		if (n > 0 && !full)
 			memcpy(ct->t, p4, (size_t)n * 256);
-		ct->staged = slot == e->cfg.tables.a2_slot && e->cfg.tables.a2_clean_mode == 2 &&
-			     e->cfg.tables.cut >= 3;
+		ct->staged = slot == e->cfg.tables.a2_slot && e->cfg.tables.cut >= 3;
 	}
 	if (n > 0) {
 		ct->n = (u16)n;

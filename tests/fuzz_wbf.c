@@ -34,7 +34,7 @@ static const struct wbf_spec seed_spec = {
 
 static void check_tables(const u8 *wbf, size_t size)
 {
-	struct epd_table_cfg tc = { .cut = 3, .fill_zero = true, .a2_clean_mode = 2, .a2_slot = 6, .du_slot = 1 };
+	struct epd_table_cfg tc = { .cut = 3, .a2_slot = 6, .du_slot = 1 };
 	struct epd_wbf w;
 	int m, t, n;
 
@@ -61,7 +61,7 @@ static void check_engine(const u8 *wbf, size_t size, const u8 *ops, size_t nops)
 {
 	struct epd_engine_cfg ec = {
 		.timing = &tiny, .temp_c = 24,
-		.tables = { .cut = 3, .fill_zero = true, .a2_clean_mode = 2 },
+		.tables = { .cut = 3 },
 	};
 	static u32 frame[256];
 	struct epd_engine *e;

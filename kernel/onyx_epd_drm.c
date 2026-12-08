@@ -156,7 +156,7 @@ static void epd_setup_work(struct work_struct *w)
 	struct epd_engine_cfg cfg = {
 		.timing = &epd_timing_go7,
 		.temp_c = READ_ONCE(p->temp_mc) / 1000,
-		.tables = { .cut = p->cut, .fill_zero = true, .a2_clean_mode = 2 },
+		.tables = { .cut = p->cut },
 		.marker_done = epd_marker_done,
 		.ctx = p,
 	};

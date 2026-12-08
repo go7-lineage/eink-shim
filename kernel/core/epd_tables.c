@@ -41,16 +41,14 @@ int epd_tables4(const u8 *src, int nfr, int levels, int slot, const struct epd_t
 		for (nw = 0; nw < 16; nw++)
 			for (old = 0; old < 16; old++)
 				full[f * 256 + E(nw, old)] = src[f * 1024 + 2 * nw * 32 + 2 * old];
-	if (cutting && c->fill_zero)
+	if (cutting)
 		memset(full + (n - 1) * 256, 0, 256);
 	memcpy(part, full, (size_t)n * 256);
 	for (f = 0; f < n; f++)
 		for (nw = 0; nw < 16; nw++)
 			part[f * 256 + E(nw, nw)] = 0;
-	if (slot == c->a2_slot && c->a2_clean_mode == 2 && n > 1)
+	if (slot == c->a2_slot && n > 1)
 		a2_clean_mode2(full, n);
-	else if (slot == c->a2_slot && c->a2_clean_mode == 1)
-		return -EOPNOTSUPP;
 	return n;
 }
 

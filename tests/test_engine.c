@@ -77,9 +77,7 @@ static void rig_init_plain_cut(struct rig *r, u8 cut)
 {
 	struct epd_engine_cfg c = base_cfg(r);
 
-	c.tables.a2_clean_mode = 2;
 	c.tables.cut = cut;
-	c.tables.fill_zero = true;
 	rig_init_wbf(r, &c, fixture_plain_wbf());
 }
 
@@ -605,7 +603,6 @@ TEST(engine_cut_shortens_a2_and_du)
 	struct epd_engine_cfg c = base_cfg(&r);
 	int n = (int)fixture_frames(6, 0), f;
 
-	c.tables.fill_zero = true;
 	rig_init_cfg(&r, &c);
 	CHECK_EQ(epd_engine_mode_frames(r.e, A2, true), n);
 	CHECK_EQ(epd_engine_set_cut(r.e, -1), -EINVAL);
@@ -1405,9 +1402,7 @@ static void rig_init_plain_defer(struct rig *r)
 {
 	struct epd_engine_cfg c = base_cfg(r);
 
-	c.tables.a2_clean_mode = 2;
 	c.tables.cut = PLAIN_CUT;
-	c.tables.fill_zero = true;
 	rig_init_wbf(r, &c, fixture_plain_wbf());
 	epd_engine_set_defer_a2(r->e, true);
 }
@@ -1549,9 +1544,7 @@ static void twin_init(struct twin *t, unsigned int *seed)
 
 	memset(t, 0, sizeof(*t));
 	if (plain) {
-		c.tables.a2_clean_mode = 2;
 		c.tables.cut = (u8)(test_rand(seed) % 4);
-		c.tables.fill_zero = true;
 	}
 	for (i = 0; i < 2; i++) {
 		c.ctx = &t->done[i];

@@ -26,10 +26,9 @@ static void fill_src(void)
 	memset(part, 0xee, sizeof(part));
 }
 
-static struct epd_table_cfg cfg(u8 cut, bool fill_zero, u8 clean)
+static struct epd_table_cfg cfg(u8 cut)
 {
-	struct epd_table_cfg c = { .cut = cut, .fill_zero = fill_zero, .a2_clean_mode = clean,
-				   .a2_slot = A2_SLOT, .du_slot = DU_SLOT };
+	struct epd_table_cfg c = { .cut = cut, .a2_slot = A2_SLOT, .du_slot = DU_SLOT };
 
 	return c;
 }
@@ -50,7 +49,7 @@ static void check_plain(int n, int zero_frame)
 
 TEST(tables_rejects_bad_input)
 {
-	struct epd_table_cfg c = cfg(0, false, 0);
+	struct epd_table_cfg c = cfg(0);
 
 	fill_src();
 	CHECK_EQ(epd_tables4(src, NFR, 16, 2, &c, full, part), -EINVAL);
@@ -59,7 +58,7 @@ TEST(tables_rejects_bad_input)
 
 TEST(tables_take_even_levels)
 {
-	struct epd_table_cfg c = cfg(3, true, 2);
+	struct epd_table_cfg c = cfg(3);
 
 	fill_src();
 	CHECK_EQ(epd_tables4(src, NFR, 32, 2, &c, full, part), NFR);
@@ -68,29 +67,31 @@ TEST(tables_take_even_levels)
 
 TEST(tables_cut_applies_to_a2_and_du_only)
 {
-	struct epd_table_cfg c = cfg(2, false, 0);
+	struct epd_table_cfg c = cfg(2);
 
 	fill_src();
 	CHECK_EQ(epd_tables4(src, NFR, 32, DU_SLOT, &c, full, part), NFR - 2);
-	check_plain(NFR - 2, -1);
+	check_plain(NFR - 2, NFR - 3);
 	CHECK_EQ(full[(NFR - 2) * 256], 0xee);
 	fill_src();
 	CHECK_EQ(epd_tables4(src, NFR, 32, A2_SLOT, &c, full, part), NFR - 2);
-	check_plain(NFR - 2, -1);
+	fill_src();
+	CHECK_EQ(epd_tables4(src, NFR, 32, 2, &c, full, part), NFR);
+	check_plain(NFR, -1);
 }
 
 TEST(tables_cut_keeps_one_frame)
 {
-	struct epd_table_cfg c = cfg(200, false, 0);
+	struct epd_table_cfg c = cfg(200);
 
 	fill_src();
 	CHECK_EQ(epd_tables4(src, NFR, 32, DU_SLOT, &c, full, part), 1);
-	check_plain(1, -1);
+	check_plain(1, 0);
 }
 
 TEST(tables_fill_zero_blanks_last_kept_frame)
 {
-	struct epd_table_cfg c = cfg(2, true, 0);
+	struct epd_table_cfg c = cfg(2);
 
 	fill_src();
 	CHECK_EQ(epd_tables4(src, NFR, 32, DU_SLOT, &c, full, part), NFR - 2);
@@ -111,10 +112,10 @@ static bool in(const u8 *set, size_t n, int v)
 	return false;
 }
 
-TEST(tables_a2_clean_mode_2_patches_full_table)
+TEST(tables_a2_clean_patches_full_table)
 {
 	static const u8 to_black[] = { 1, 2, 3, 8, 12, 13, 14 }, to_white[] = { 1, 2, 3, 7, 12, 13, 14 };
-	struct epd_table_cfg c = cfg(0, false, 2);
+	struct epd_table_cfg c = cfg(0);
 	int f, nw, old, n;
 
 	for (n = 1; n <= NFR; n++) {
@@ -141,9 +142,9 @@ TEST(tables_a2_clean_mode_2_patches_full_table)
 	}
 }
 
-TEST(tables_a2_clean_mode_2_stays_inside_exact_buffers)
+TEST(tables_a2_clean_stays_inside_exact_buffers)
 {
-	struct epd_table_cfg c = cfg(0, false, 2);
+	struct epd_table_cfg c = cfg(0);
 	int n;
 
 	fill_src();
@@ -154,15 +155,6 @@ TEST(tables_a2_clean_mode_2_stays_inside_exact_buffers)
 		free(f);
 		free(p);
 	}
-}
-
-TEST(tables_a2_clean_mode_1_unsupported)
-{
-	struct epd_table_cfg c = cfg(0, false, 1);
-
-	fill_src();
-	CHECK_EQ(epd_tables4(src, NFR, 32, A2_SLOT, &c, full, part), -EOPNOTSUPP);
-	CHECK_EQ(epd_tables4(src, NFR, 32, DU_SLOT, &c, full, part), NFR);
 }
 
 TEST(tables_regal_fixup)

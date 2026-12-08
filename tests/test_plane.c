@@ -21,7 +21,7 @@ struct plane_rig {
 
 static void plane_rig_init(struct plane_rig *r)
 {
-	struct epd_engine_cfg c = { .timing = &fixture_timing, .temp_c = 10, .tables = { .a2_clean_mode = 2 } };
+	struct epd_engine_cfg c = { .timing = &fixture_timing, .temp_c = 10 };
 	const struct wbf_blob *b = fixture_plain_wbf();
 	size_t n = epd_frame_words(&fixture_timing);
 	int err = 0;

@@ -6,8 +6,6 @@
 
 struct epd_table_cfg {
 	u8 cut;
-	bool fill_zero;
-	u8 a2_clean_mode;
 	int a2_slot, du_slot;
 };
 
