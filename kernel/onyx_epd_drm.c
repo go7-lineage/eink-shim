@@ -159,8 +159,6 @@ static void epd_setup_work(struct work_struct *w)
 		.tables = { .cut = p->cut, .fill_zero = true, .a2_clean_mode = 2 },
 		.marker_done = epd_marker_done,
 		.ctx = p,
-		.regal_aa = true,
-		.supersede = true,
 	};
 	int ret;
 

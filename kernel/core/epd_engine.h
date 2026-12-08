@@ -23,8 +23,6 @@ struct epd_engine_cfg {
 	struct epd_table_cfg tables;
 	void (*marker_done)(void *ctx, u32 marker);
 	void *ctx;
-	bool regal_aa;
-	bool supersede;
 };
 
 struct epd_engine;

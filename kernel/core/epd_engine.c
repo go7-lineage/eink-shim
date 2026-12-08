@@ -674,7 +674,7 @@ static int merge(struct epd_engine *e, struct epd_req *r)
 	struct merge_run m = {
 		.c = { .y0 = 0xffff, .x0 = 0xffff }, .ca = { .lut = -1, .y0 = 0xffff, .x0 = 0xffff },
 		.busy = { .lut = -1, .y0 = 0xffff, .x0 = 0xffff },
-		.aa = e->cfg.regal_aa && epd_mode_has_aa(u->mode), .older = older_overlaps(e, r),
+		.aa = epd_mode_has_aa(u->mode), .older = older_overlaps(e, r),
 	};
 	struct claim h = { .lut = -1, .y0 = 0xffff, .x0 = 0xffff };
 	bool neon;
@@ -833,15 +833,14 @@ int epd_engine_submit(struct epd_engine *e, const struct epd_update *u, const u8
 	}
 	if (neon_merge(e))
 		epd_simd_end();
-	if (e->cfg.regal_aa && epd_mode_has_aa(u->mode))
+	if (epd_mode_has_aa(u->mode))
 		regal_aa_mark(e, r);
 	else
 		memset(r->mask, MASK_TODO, n);
 	r->y1 = u->height;
 	r->x1 = u->width;
 	r->seq = e->req_seq++;
-	if (e->cfg.supersede)
-		supersede(e, u);
+	supersede(e, u);
 	if (defer_a2(e, r)) {
 		wait_append(e, r);
 		return 0;

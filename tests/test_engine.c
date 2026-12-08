@@ -487,12 +487,9 @@ TEST(engine_runs_out_of_luts_then_catches_up)
 	rig_free(&r);
 }
 
-static int supersede_run(bool on, struct rig *r)
+static int supersede_run(struct rig *r)
 {
-	struct epd_engine_cfg c = base_cfg(r);
-
-	c.supersede = on;
-	rig_init_cfg(r, &c);
+	rig_init(r);
 	settle(r, 0);
 	fill(r, 12);
 	CHECK_EQ(submit(r, 0, 0, W, H, GC16, true, 1), 0);
@@ -508,7 +505,7 @@ TEST(engine_supersede_drops_covered_waiter)
 	struct rig r;
 	int na = (int)fixture_frames(2, 0), nb = (int)fixture_frames(1, 0), f;
 
-	CHECK_EQ(supersede_run(true, &r), 1);
+	CHECK_EQ(supersede_run(&r), 1);
 	CHECK_EQ(r.done[0], 2);
 	for (f = 0; f < na; f++)
 		CHECK_EQ(epd_engine_tick(r.e, r.frame), 1);
@@ -518,23 +515,14 @@ TEST(engine_supersede_drops_covered_waiter)
 	CHECK_EQ(r.ndone, 3);
 	CHECK_EQ(r.done[2], 3);
 	rig_free(&r);
-
-	CHECK_EQ(supersede_run(false, &r), 0);
-	CHECK_EQ(run(&r), na + 2 * nb);
-	CHECK_EQ(r.ndone, 3);
-	CHECK_EQ(r.done[1], 2);
-	CHECK_EQ(r.done[2], 3);
-	rig_free(&r);
 }
 
 TEST(engine_supersede_trims_partly_covered_waiter)
 {
 	struct rig r;
-	struct epd_engine_cfg c = base_cfg(&r);
 	int na = (int)fixture_frames(2, 0), nb = (int)fixture_frames(1, 0), f;
 
-	c.supersede = true;
-	rig_init_cfg(&r, &c);
+	rig_init(&r);
 	settle(&r, 0);
 	fill(&r, 12);
 	CHECK_EQ(submit(&r, 0, 0, W, H, GC16, true, 1), 0);
@@ -556,10 +544,8 @@ TEST(engine_supersede_trims_partly_covered_waiter)
 TEST(engine_supersede_ignores_other_modes)
 {
 	struct rig r;
-	struct epd_engine_cfg c = base_cfg(&r);
 
-	c.supersede = true;
-	rig_init_cfg(&r, &c);
+	rig_init(&r);
 	settle(&r, 0);
 	fill(&r, 12);
 	CHECK_EQ(submit(&r, 0, 0, W, H, GC16, true, 1), 0);
@@ -673,13 +659,11 @@ TEST(engine_mode_14_is_built_in)
 	rig_free(&r);
 }
 
-static void regal_scene(struct rig *r, bool aa)
+static void regal_scene(struct rig *r)
 {
-	struct epd_engine_cfg c = base_cfg(r);
 	u32 x, y;
 
-	c.regal_aa = aa;
-	rig_init_cfg(r, &c);
+	rig_init(r);
 	for (y = 0; y < H; y++)
 		for (x = 0; x < W; x++)
 			r->grey[y * W + x] = x < 24 ? 0 : 0xf0;
@@ -694,7 +678,7 @@ TEST(engine_regal_pulses_white_next_to_a_changing_dark_pixel)
 	u32 x, y;
 	int f, n = (int)fixture_frames(4, 0);
 
-	regal_scene(&r, true);
+	regal_scene(&r);
 	r.grey[2 * W + 23] = 0xf0;
 	r.grey[3 * W + 23] = 0xf0;
 	CHECK_EQ(submit(&r, 0, 0, W, H, REGAL, false, 1), 0);
@@ -720,7 +704,7 @@ TEST(engine_regal_leaves_edges_of_unchanged_pixels_alone)
 {
 	struct rig r;
 
-	regal_scene(&r, true);
+	regal_scene(&r);
 	CHECK_EQ(submit(&r, 0, 0, W, H, REGAL, false, 1), 0);
 	CHECK(!epd_engine_busy(r.e));
 	CHECK_EQ(submit(&r, 0, 0, W, H, REGAL, true, 2), 0);
@@ -735,7 +719,7 @@ TEST(engine_regal_can_pulse_every_old_edge_like_stock)
 	u32 x, y;
 	int f, n = (int)fixture_frames(4, 0);
 
-	regal_scene(&r, true);
+	regal_scene(&r);
 	epd_engine_set_aa_all(r.e, true);
 	CHECK_EQ(submit(&r, 0, 0, W, H, REGAL, false, 1), 0);
 	for (f = 0; f < n; f++) {
@@ -751,13 +735,6 @@ TEST(engine_regal_can_pulse_every_old_edge_like_stock)
 	CHECK_EQ(submit(&r, 0, 0, W, H, REGAL, false, 2), 0);
 	CHECK(!epd_engine_busy(r.e));
 	rig_free(&r);
-
-	regal_scene(&r, false);
-	epd_engine_set_aa_all(r.e, true);
-	CHECK_EQ(submit(&r, 0, 0, W, H, REGAL, false, 1), 0);
-	CHECK(!epd_engine_busy(r.e));
-	CHECK_EQ(r.ndone, 1);
-	rig_free(&r);
 }
 
 TEST(engine_regal_edge_waits_with_its_pixel)
@@ -766,7 +743,7 @@ TEST(engine_regal_edge_waits_with_its_pixel)
 	u32 y;
 	int f, ng = (int)fixture_frames(2, 0), n = (int)fixture_frames(4, 0);
 
-	regal_scene(&r, true);
+	regal_scene(&r);
 	CHECK_EQ(submit(&r, 24, 0, 8, H, GC16, true, 1), 0);
 	for (y = 0; y < H; y++)
 		r.grey[y * W + 23] = 0xf0;
@@ -791,7 +768,7 @@ TEST(engine_night_regal_has_no_edge_pulse)
 {
 	struct rig r;
 
-	regal_scene(&r, true);
+	regal_scene(&r);
 	CHECK_EQ(submit(&r, 0, 0, W, H, NIGHT, false, 1), 0);
 	CHECK(!epd_engine_busy(r.e));
 	CHECK_EQ(r.ndone, 1);
@@ -802,7 +779,7 @@ TEST(engine_regal_tables_are_fixed_up)
 {
 	struct rig r;
 
-	regal_scene(&r, false);
+	regal_scene(&r);
 	fill(&r, 15);
 	CHECK_EQ(submit(&r, 0, 0, 8, 1, REGAL, false, 1), 0);
 	CHECK_EQ(epd_engine_tick(r.e, r.frame), 1);
@@ -1424,14 +1401,13 @@ TEST(engine_a2_touch_up_reaches_past_the_update_and_stops_at_the_screen_edge)
 	rig_free(&r);
 }
 
-static void rig_init_plain_defer(struct rig *r, bool supersede)
+static void rig_init_plain_defer(struct rig *r)
 {
 	struct epd_engine_cfg c = base_cfg(r);
 
 	c.tables.a2_clean_mode = 2;
 	c.tables.cut = PLAIN_CUT;
 	c.tables.fill_zero = true;
-	c.supersede = supersede;
 	rig_init_wbf(r, &c, fixture_plain_wbf());
 	epd_engine_set_defer_a2(r->e, true);
 }
@@ -1483,7 +1459,7 @@ TEST(engine_defer_a2_drops_a_covered_waiter_before_it_runs)
 	struct rig r;
 	int n = plain_frames(6), f;
 
-	rig_init_plain_defer(&r, true);
+	rig_init_plain_defer(&r);
 	settle(&r, 0);
 	fill(&r, 15);
 	CHECK_EQ(submit(&r, 0, 0, W, H, A2, true, 1), 0);
@@ -1512,7 +1488,7 @@ TEST(engine_defer_a2_only_between_a2_updates)
 {
 	struct rig r;
 
-	rig_init_plain_defer(&r, false);
+	rig_init_plain_defer(&r);
 	settle(&r, 0);
 	fill(&r, 15);
 	CHECK_EQ(submit(&r, 0, 0, 24, H, GC16, true, 1), 0);
@@ -1523,7 +1499,7 @@ TEST(engine_defer_a2_only_between_a2_updates)
 	CHECK_EQ(r.ndone, 2);
 	rig_free(&r);
 
-	rig_init_plain_defer(&r, false);
+	rig_init_plain_defer(&r);
 	settle(&r, 0);
 	fill(&r, 15);
 	CHECK_EQ(submit(&r, 0, 0, 24, H, A2, true, 1), 0);
@@ -1566,7 +1542,6 @@ static void twin_init(struct twin *t, unsigned int *seed)
 	bool halo = test_rand(seed) & 1;
 	struct epd_engine_cfg c = {
 		.timing = &neon_timing, .temp_c = 10, .marker_done = twin_done,
-		.regal_aa = test_rand(seed) % 4 != 0, .supersede = test_rand(seed) & 1,
 	};
 	const struct wbf_blob *b = plain ? fixture_plain_wbf() : fixture_wbf();
 	size_t n = epd_frame_words(&neon_timing);

@@ -62,7 +62,6 @@ static void check_engine(const u8 *wbf, size_t size, const u8 *ops, size_t nops)
 	struct epd_engine_cfg ec = {
 		.timing = &tiny, .temp_c = 24,
 		.tables = { .cut = 3, .fill_zero = true, .a2_clean_mode = 2 },
-		.regal_aa = true, .supersede = true,
 	};
 	static u32 frame[256];
 	struct epd_engine *e;
