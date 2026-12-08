@@ -87,44 +87,6 @@ TEST(frame_template_structure)
 	free(buf);
 }
 
-TEST(frame_template_explicit_gate_clock)
-{
-	struct epd_timing t = fixture_timing;
-	u32 lt, low, y, x;
-	u32 *buf;
-
-	t.lgonl = 3;
-	t.gdck_sta = 1;
-	lt = epd_lt(&t);
-	low = (u32)(t.lsl - (t.lbl >> 1)) + t.lbl * 2u + t.gdck_sta;
-	buf = malloc(epd_frame_words(&t) * sizeof(*buf));
-	epd_frame_template(&t, buf);
-	for (y = 0; y < (u32)t.fsl + t.fbl + t.height; y++)
-		for (x = 0; x < lt; x++)
-			CHECK_EQ(!!(buf[(size_t)y * lt + x] & GDCLK), x >= low && x < low + t.lgonl);
-	free(buf);
-}
-
-TEST(frame_template_source_start_pulse_over_data)
-{
-	struct epd_timing t = fixture_timing;
-	u32 lt, y, x;
-	u32 *buf;
-
-	t.sdsp_pulse_enable = 1;
-	lt = epd_lt(&t);
-	buf = malloc(epd_frame_words(&t) * sizeof(*buf));
-	epd_frame_template(&t, buf);
-	for (y = 0; y < t.height; y++) {
-		size_t d = epd_data_start(&t) + (size_t)y * lt;
-
-		CHECK_EQ(buf[d] & SDSP, 0);
-		for (x = 1; x < t.ldl; x++)
-			CHECK(buf[d + x] & SDSP);
-	}
-	free(buf);
-}
-
 TEST(frame_copy_keeps_words_and_the_pitch_padding)
 {
 	const struct epd_timing *t = &fixture_timing;
@@ -200,9 +162,5 @@ static void frame_copy_rows_case(const struct epd_timing *t)
 
 TEST(frame_copy_rows_matches_a_whole_copy)
 {
-	struct epd_timing wrap = fixture_timing;
-
 	frame_copy_rows_case(&fixture_timing);
-	wrap.width_dummy_ldl = 8;	/* the data of a row then runs into the next line of the frame */
-	frame_copy_rows_case(&wrap);
 }

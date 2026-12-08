@@ -35,18 +35,10 @@ static long orr(struct tbuf *t, long start, long n, u32 bit)
 
 void epd_frame_template(const struct epd_timing *t, u32 *buf)
 {
-	long lt = epd_lt(t), low, high, after_low, half, shift, p, r;
+	long lt = epd_lt(t), low = lt >> 3, high = lt - low, half, shift, p, r;
 	struct tbuf tb = { buf, (long)epd_frame_words(t) };
 
 	memset(buf, 0, (size_t)tb.size * sizeof(*buf));
-	if (t->lgonl == 0 && t->gdck_sta == 0) {
-		low = lt >> 3;
-		high = lt - low;
-	} else {
-		low = (t->lsl - (t->lbl >> 1)) + t->lbl * 2 + t->gdck_sta;
-		high = t->lgonl;
-	}
-	after_low = lt - low;
 
 	for (r = 0; r < t->fsl + t->fbl + t->height; r++)
 		orr(&tb, r * lt + low, high, GDCLK);
@@ -55,7 +47,7 @@ void epd_frame_template(const struct epd_timing *t, u32 *buf)
 	p = orr(&tb, 0, half + low, GDSP);
 	p = orr(&tb, p, t->fsl * lt, GDSP);
 	p += t->fsl * lt;
-	orr(&tb, p, after_low - half - 1 + ((long)t->fbl - t->fsl - 1 + t->height + t->fel) * lt, GDSP);
+	orr(&tb, p, high - half - 1 + ((long)t->fbl - t->fsl - 1 + t->height + t->fel) * lt, GDSP);
 
 	orr(&tb, t->fsl * lt, ((long)t->height + t->fbl) * lt, GDOE);
 	orr(&tb, t->fsl * lt, ((long)t->fbl + t->height) * lt, SDOE);
@@ -71,11 +63,7 @@ void epd_frame_template(const struct epd_timing *t, u32 *buf)
 	p = orr(&tb, p, ((long)t->fbl + t->fsl) * lt, SDSP);
 	for (r = 0; r < t->height; r++) {
 		p = orr(&tb, p, t->lbl + t->lsl, SDSP);
-		if (!t->sdsp_pulse_enable)
-			p += t->ldl;
-		else
-			p = orr(&tb, p + 1, t->ldl - 1, SDSP);
-		p = orr(&tb, p, t->lel, SDSP);
+		p = orr(&tb, p + t->ldl, t->lel, SDSP);
 	}
 	orr(&tb, p, ((long)t->fel - 1) * lt + (t->lbl >> 1) + lt - t->lbl - 1, SDSP);
 }
@@ -93,22 +81,11 @@ void epd_frame_copy_rows(const struct epd_timing *t, const u32 *src, u32 *dst, s
 {
 	u32 lt = epd_lt(t), start = epd_data_start(t), n = t->width / 8u, y;
 	size_t dlt = pitch / sizeof(*dst), row = start / lt, col = start % lt;
-	bool wraps = col + n > lt;
 
 	for (y = 0; y < t->height; y++) {
-		size_t at = start + (size_t)y * lt, left, part;
-
 		if (!(now[y] | have[y]))
 			continue;
 		have[y] = now[y];
-		if (!wraps) {
-			memcpy(dst + (row + y) * dlt + col, src + at, n * sizeof(*src));
-			continue;
-		}
-		for (left = n; left; left -= part, at += part) {
-			part = lt - at % lt;
-			part = part < left ? part : left;
-			memcpy(dst + at / lt * dlt + at % lt, src + at, part * sizeof(*src));
-		}
+		memcpy(dst + (row + y) * dlt + col, src + start + (size_t)y * lt, n * sizeof(*src));
 	}
 }
