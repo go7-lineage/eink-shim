@@ -36,13 +36,13 @@ bool epd_grey_diff_row(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *gamma
 }
 
 /* onyx_gamma_correction */
-void epd_gamma(u8 *buf, size_t stride, u32 w, u32 h, const u8 *lut, u8 mask)
+void epd_gamma(u8 *buf, size_t stride, u32 w, u32 h, const u8 *lut)
 {
 	u32 x, y;
 
 	for (y = 0; y < h; y++, buf += stride)
 		for (x = 0; x < w; x++)
-			buf[x] = lut[buf[x]] & mask;
+			buf[x] = lut[buf[x]];
 }
 
 #define ERR(row, x)	err[((row) % 3) * (w + 3) + (x) + 1]
@@ -186,7 +186,7 @@ int epd_dither(u8 *buf, u32 w, u32 h, size_t stride, u32 flags, int *err)
 	return 1;
 }
 
-void epd_regal_aa_mark(const u8 *levels, size_t stride, u32 w, u32 h, u8 *mark, int shift)
+void epd_regal_aa_mark(const u8 *levels, size_t stride, u32 w, u32 h, u8 *mark)
 {
 	u32 x, y;
 
@@ -201,7 +201,7 @@ void epd_regal_aa_mark(const u8 *levels, size_t stride, u32 w, u32 h, u8 *mark, 
 		u8 *m = mark + (size_t)y * w;
 
 		for (x = 0; x < w; x++)
-			m[x] = (r0[x] >> shift < 15) | (r1[x] >> shift < 15) | (r2[x] >> shift < 15);
+			m[x] = (r0[x] < 15) | (r1[x] < 15) | (r2[x] < 15);
 		{
 			u8 left = 0, cur;
 
@@ -212,7 +212,7 @@ void epd_regal_aa_mark(const u8 *levels, size_t stride, u32 w, u32 h, u8 *mark, 
 			}
 		}
 		for (x = 0; x < w; x++)
-			m[x] = (u8)(m[x] & (r1[x] >> shift == 15));
+			m[x] = (u8)(m[x] & (r1[x] == 15));
 	}
 }
 
@@ -257,5 +257,5 @@ void epd_convert_grey8(const u8 *src, size_t src_stride, u8 *grey, size_t grey_s
 	for (y = 0; y < h; y++)
 		memcpy(dst + y * grey_stride, s + y * src_stride, w);
 	if (gamma)
-		epd_gamma(dst, grey_stride, w, h, gamma, 0xff);
+		epd_gamma(dst, grey_stride, w, h, gamma);
 }

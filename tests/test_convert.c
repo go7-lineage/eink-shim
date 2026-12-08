@@ -59,26 +59,13 @@ TEST(convert_gamma_maps_through_lut)
 
 	for (i = 0; i < 256; i++)
 		lut[i] = (u8)(255 - i);
-	epd_gamma(buf, 5, 4, 2, lut, 0xff);
+	epd_gamma(buf, 5, 4, 2, lut);
 	CHECK_EQ(buf[0], 255);
 	CHECK_EQ(buf[3], 252);
 	CHECK_EQ(buf[4], 99);
 	CHECK_EQ(buf[5], 0);
 	CHECK_EQ(buf[8], 3);
 	CHECK_EQ(buf[9], 99);
-}
-
-TEST(convert_gamma_masks_the_result)
-{
-	u8 lut[256], buf[3] = { 0, 0x2c, 0xff };
-	int i;
-
-	for (i = 0; i < 256; i++)
-		lut[i] = (u8)(255 - i);
-	epd_gamma(buf, 3, 3, 1, lut, 0xf0);
-	CHECK_EQ(buf[0], 0xf0);
-	CHECK_EQ(buf[1], 0xd0);
-	CHECK_EQ(buf[2], 0);
 }
 
 struct size {
@@ -279,7 +266,7 @@ TEST(convert_ordered_dither_coverage_follows_the_grey_level)
 	CHECK_EQ(level_white[15], 64);
 }
 
-static void aa_reference(const u8 *lv, size_t stride, u32 w, u32 h, u8 *mark, int shift)
+static void aa_reference(const u8 *lv, size_t stride, u32 w, u32 h, u8 *mark)
 {
 	u32 x, y;
 	int dx, dy;
@@ -295,9 +282,9 @@ static void aa_reference(const u8 *lv, size_t stride, u32 w, u32 h, u8 *mark, in
 					if (xx < 0 || xx >= (int)w)
 						continue;
 					yy = yy < 0 ? 0 : yy >= (int)h ? (int)h - 1 : yy;
-					dark |= lv[(size_t)yy * stride + (size_t)xx] >> shift < 15;
+					dark |= lv[(size_t)yy * stride + (size_t)xx] < 15;
 				}
-			mark[(size_t)y * w + x] = w >= 2 && h >= 2 && dark && lv[y * stride + x] >> shift == 15;
+			mark[(size_t)y * w + x] = w >= 2 && h >= 2 && dark && lv[y * stride + x] == 15;
 		}
 }
 
@@ -306,7 +293,7 @@ static void aa_levels(u8 *lv, size_t n, unsigned int seed)
 	size_t i;
 
 	for (i = 0; i < n; i++)
-		lv[i] = test_rand(&seed) % 4 ? 0xf3 : (u8)test_rand(&seed);
+		lv[i] = (u8)((test_rand(&seed) % 4 ? 0xf3 : test_rand(&seed)) >> 4);
 }
 
 TEST(convert_regal_aa_marks_white_next_to_dark)
@@ -320,8 +307,8 @@ TEST(convert_regal_aa_marks_white_next_to_dark)
 
 		aa_levels(lv, sizeof(lv), 20 + (unsigned int)i);
 		memset(got, 0xee, sizeof(got));
-		epd_regal_aa_mark(lv, 40, w, h, got, 4);
-		aa_reference(lv, 40, w, h, want, 4);
+		epd_regal_aa_mark(lv, 40, w, h, got);
+		aa_reference(lv, 40, w, h, want);
 		CHECK_MEM(got, want, (size_t)w * h);
 		CHECK_EQ(got[(size_t)w * h], 0xee);
 	}
@@ -339,12 +326,12 @@ TEST(convert_regal_aa_mark_knows_pixels_that_are_neither)
 
 		for (k = 0; k < sizeof(lv); k++)
 			lv[k] = test_rand(&seed) % 3 ? 15 : test_rand(&seed) % 2 ? 0 : 16;
-		epd_regal_aa_mark(lv, 40, w, h, got, 0);
-		aa_reference(lv, 40, w, h, want, 0);
+		epd_regal_aa_mark(lv, 40, w, h, got);
+		aa_reference(lv, 40, w, h, want);
 		CHECK_MEM(got, want, (size_t)w * h);
 #ifdef EPD_NEON
 		memset(got, 0xee, sizeof(got));
-		epd_regal_aa_mark_neon(lv, 40, w, h, got, 0);
+		epd_regal_aa_mark_neon(lv, 40, w, h, got);
 		CHECK_MEM(got, want, (size_t)w * h);
 #endif
 	}
@@ -352,10 +339,10 @@ TEST(convert_regal_aa_mark_knows_pixels_that_are_neither)
 	lv[1] = 15;
 	lv[40] = 16;
 	lv[41] = 16;
-	epd_regal_aa_mark(lv, 40, 2, 2, got, 0);
+	epd_regal_aa_mark(lv, 40, 2, 2, got);
 	CHECK_EQ(got[1], 0);
 	lv[41] = 0;
-	epd_regal_aa_mark(lv, 40, 2, 2, got, 0);
+	epd_regal_aa_mark(lv, 40, 2, 2, got);
 	CHECK_EQ(got[1], 1);
 }
 
@@ -502,8 +489,8 @@ TEST(neon_regal_aa_matches_scalar)
 			aa_levels(lv, sizeof(lv), 40 + w);
 			memset(a, 0xee, sizeof(a));
 			memset(b, 0xee, sizeof(b));
-			epd_regal_aa_mark(lv, 70, w, h, a, 4);
-			epd_regal_aa_mark_neon(lv, 70, w, h, b, 4);
+			epd_regal_aa_mark(lv, 70, w, h, a);
+			epd_regal_aa_mark_neon(lv, 70, w, h, b);
 			CHECK_MEM(b, a, sizeof(a));
 		}
 }

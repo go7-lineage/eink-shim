@@ -524,12 +524,9 @@ static __always_inline uint8x16_t load_pad(const u8 *p, u32 n, u8 fill)
 	return vld1q_u8(t);
 }
 
-void epd_regal_aa_mark_neon(const u8 *levels, size_t stride, u32 w, u32 h, u8 *mark,
-			    int shift)
+void epd_regal_aa_mark_neon(const u8 *levels, size_t stride, u32 w, u32 h, u8 *mark)
 {
-	const int8x16_t sh = vdupq_n_s8((int8_t)-shift);
 	const uint8x16_t k15 = vdupq_n_u8(15), one = vdupq_n_u8(1), zero = vdupq_n_u8(0);
-	const u8 fill = (u8)(15 << shift);
 	u32 x, y;
 
 	for (y = 0; y < h; y++) {
@@ -540,9 +537,9 @@ void epd_regal_aa_mark_neon(const u8 *levels, size_t stride, u32 w, u32 h, u8 *m
 		uint8x16_t prev = zero, cur, next;
 
 #define AA_DARK(x, n)	vorrq_u8(vorrq_u8( \
-			vcltq_u8(vshlq_u8(load_pad(r0 + (x), (n), fill), sh), k15), \
-			vcltq_u8(vshlq_u8(load_pad(r1 + (x), (n), fill), sh), k15)), \
-			vcltq_u8(vshlq_u8(load_pad(r2 + (x), (n), fill), sh), k15))
+			vcltq_u8(load_pad(r0 + (x), (n), 15), k15), \
+			vcltq_u8(load_pad(r1 + (x), (n), 15), k15)), \
+			vcltq_u8(load_pad(r2 + (x), (n), 15), k15))
 		cur = AA_DARK(0, w);
 		for (x = 0; x < w; x += 16) {
 			u32 n = w - x;
@@ -550,7 +547,7 @@ void epd_regal_aa_mark_neon(const u8 *levels, size_t stride, u32 w, u32 h, u8 *m
 
 			next = x + 16 < w ? AA_DARK(x + 16, w - x - 16) : zero;
 			r = vorrq_u8(vorrq_u8(vextq_u8(prev, cur, 15), cur), vextq_u8(cur, next, 1));
-			r = vandq_u8(vandq_u8(r, vceqq_u8(vshlq_u8(load_pad(r1 + x, n, fill), sh), k15)), one);
+			r = vandq_u8(vandq_u8(r, vceqq_u8(load_pad(r1 + x, n, 15), k15)), one);
 			if (n >= 16) {
 				vst1q_u8(m + x, r);
 			} else {

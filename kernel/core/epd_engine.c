@@ -460,10 +460,10 @@ static void regal_aa_mark(struct epd_engine *e, struct epd_req *r)
 #ifdef EPD_NEON
 	if (u->width >= 2 && u->height >= 2) {
 		epd_simd_begin();
-		epd_regal_aa_mark_neon(e->mark, u->width, u->width, u->height, r->mask, 0);
+		epd_regal_aa_mark_neon(e->mark, u->width, u->width, u->height, r->mask);
 		epd_simd_end();
 	} else {
-		epd_regal_aa_mark(e->mark, u->width, u->width, u->height, r->mask, 0);
+		epd_regal_aa_mark(e->mark, u->width, u->width, u->height, r->mask);
 	}
 	if (neon_merge(e)) {
 		epd_simd_begin();
@@ -471,7 +471,7 @@ static void regal_aa_mark(struct epd_engine *e, struct epd_req *r)
 		epd_simd_end();
 	}
 #else
-	epd_regal_aa_mark(e->mark, u->width, u->width, u->height, r->mask, 0);
+	epd_regal_aa_mark(e->mark, u->width, u->width, u->height, r->mask);
 #endif
 	for (; i < n; i++)
 		r->mask[i] = (u8)(MASK_TODO | (r->mask[i] ? MASK_EDGE : 0));
