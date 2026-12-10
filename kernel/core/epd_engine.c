@@ -54,6 +54,7 @@ struct epd_engine {
 	u8 *want;		/* a row of pixels older requests wait for */
 	u8 *halo_src;		/* a row of pixels turning white, 32 spare bytes on each side */
 	bool aa_all;
+	bool night_edges;
 	bool gu_aa;
 	bool defer_a2;
 	bool swap;
@@ -175,7 +176,7 @@ static void table_index(struct epd_table *ct)
 }
 
 static int build_table(struct epd_engine *e, struct epd_table **slotp, int slot, bool full,
-		       bool regal, bool aa)
+		       bool regal, int edge_level)
 {
 	struct epd_table *ct;
 	bool mode14 = slot < 0;
@@ -207,8 +208,8 @@ static int build_table(struct epd_engine *e, struct epd_table **slotp, int slot,
 		for (f = 0; f < n; f++)
 			for (nw = 0; nw < 16; nw++)
 				for (old = 0; old < 16; old++) {
-					bool edge = aa && old == 15;
-					int o5 = edge ? 31 : 2 * old;
+					bool edge = old == edge_level;
+					int o5 = 2 * old + edge;
 
 					ct->t[f * 256 + (nw << 4 | old)] = full || nw != old || edge ?
 						src[f * 1024 + 2 * nw * 32 + o5] : 0;
@@ -256,7 +257,7 @@ static int get_table(struct epd_engine *e, int mode, bool full, bool aa, struct 
 		ct = cache_slot(e, e->t, slot, full, regal, aa);
 	}
 	if (!*ct) {
-		ret = build_table(e, ct, slot, full, regal, aa);
+		ret = build_table(e, ct, slot, full, regal, aa ? epd_mode_edge_level(mode) : -1);
 		if (ret)
 			return ret;
 	}
@@ -426,15 +427,21 @@ static void activate_update(struct epd_engine *e, const struct claim *c, struct 
 
 #define MASK_TODO	EPD_MASK_TODO
 #define MASK_EDGE	EPD_MASK_EDGE
-#define AA_DARK		0
-#define AA_WHITE	15
+#define AA_NEAR		0
+#define AA_EDGE		15
 #define AA_OTHER	16
+
+static bool has_edges(const struct epd_engine *e, int mode)
+{
+	return epd_mode_is_regal(mode) && (epd_mode_edge_level(mode) == 15 || e->night_edges);
+}
 
 static void regal_aa_mark(struct epd_engine *e, struct epd_req *r)
 {
 	EPD_SIMD_STATE;
 	const struct epd_update *u = &r->upd;
 	size_t n = (size_t)u->width * u->height, i = 0;
+	u8 edge = epd_mode_edge_level(u->mode);
 	u32 x, y;
 
 	if (neon_merge(e))
@@ -447,12 +454,13 @@ static void regal_aa_mark(struct epd_engine *e, struct epd_req *r)
 		x = 0;
 #ifdef EPD_NEON
 		if (neon_merge(e))
-			x = epd_aa_kind_row_neon(state, target, kind, u->width, e->aa_all, AA_WHITE, AA_DARK, AA_OTHER);
+			x = epd_aa_kind_row_neon(state, target, kind, u->width, e->aa_all, edge, AA_EDGE, AA_NEAR,
+						 AA_OTHER);
 #endif
 		for (; x < u->width; x++) {
 			u8 level = state[x] >> 4;
 
-			kind[x] = level == 15 ? AA_WHITE : e->aa_all || target[x] != level ? AA_DARK : AA_OTHER;
+			kind[x] = level == edge ? AA_EDGE : e->aa_all || target[x] != level ? AA_NEAR : AA_OTHER;
 		}
 	}
 	if (neon_merge(e))
@@ -673,7 +681,7 @@ static int merge(struct epd_engine *e, struct epd_req *r)
 	struct merge_run m = {
 		.c = { .y0 = 0xffff, .x0 = 0xffff }, .ca = { .lut = -1, .y0 = 0xffff, .x0 = 0xffff },
 		.busy = { .lut = -1, .y0 = 0xffff, .x0 = 0xffff },
-		.aa = epd_mode_has_aa(u->mode), .older = older_overlaps(e, r),
+		.aa = has_edges(e, u->mode), .older = older_overlaps(e, r),
 	};
 	struct claim h = { .lut = -1, .y0 = 0xffff, .x0 = 0xffff };
 	bool neon;
@@ -832,7 +840,7 @@ int epd_engine_submit(struct epd_engine *e, const struct epd_update *u, const u8
 	}
 	if (neon_merge(e))
 		epd_simd_end();
-	if (epd_mode_has_aa(u->mode))
+	if (has_edges(e, u->mode))
 		regal_aa_mark(e, r);
 	else
 		memset(r->mask, MASK_TODO, n);
@@ -1221,6 +1229,11 @@ int epd_engine_set_cut(struct epd_engine *e, int cut)
 void epd_engine_set_aa_all(struct epd_engine *e, bool all)
 {
 	e->aa_all = all;
+}
+
+void epd_engine_set_night_edges(struct epd_engine *e, bool on)
+{
+	e->night_edges = on;
 }
 
 void epd_engine_set_gu_aa(struct epd_engine *e, bool on)

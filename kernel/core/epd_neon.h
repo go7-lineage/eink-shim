@@ -41,7 +41,8 @@ u32 epd_halo_row_neon(const u8 *src, const u8 *state, u8 *owner, u32 n, u8 lut, 
 		      u32 *x1);
 u32 epd_target_row_neon(const u8 *src, u8 *dst, u32 n, const u8 *target16);
 void epd_or_row_neon(u8 *dst, const u8 *src, u32 n);
-u32 epd_aa_kind_row_neon(const u8 *state, const u8 *target, u8 *kind, u32 n, bool all, u8 white, u8 dark, u8 other);
+u32 epd_aa_kind_row_neon(const u8 *state, const u8 *target, u8 *kind, u32 n, bool all, u8 level, u8 edge, u8 near,
+			 u8 other);
 size_t epd_aa_mask_neon(u8 *mask, size_t n);
 void epd_row_luts_neon(const u8 *state, const u8 *owner, u32 *out, u32 npix, const u8 *ids,
 		       const u8 *const *t2, int n, bool swap);

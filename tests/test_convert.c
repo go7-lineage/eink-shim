@@ -782,6 +782,7 @@ TEST(neon_regal_marking_rows_match_the_engine_rules)
 
 	for (k = 0; k < 200; k++) {
 		bool all = k & 1;
+		u8 lvl = k & 2 ? 0 : 15;
 
 		rand_bytes(st, KN, &seed);
 		for (i = 0; i < KN; i++)
@@ -790,8 +791,8 @@ TEST(neon_regal_marking_rows_match_the_engine_rules)
 		memset(a, 0x5a, KN);
 		memset(b, 0x5a, KN);
 		for (i = 0; i < n; i++)
-			a[i] = st[i] >> 4 == 15 ? 15 : all || tg[i] != st[i] >> 4 ? 0 : 16;
-		for (i = epd_aa_kind_row_neon(st, tg, b, n, all, 15, 0, 16); i < n; i++)
+			a[i] = st[i] >> 4 == lvl ? 15 : all || tg[i] != st[i] >> 4 ? 0 : 16;
+		for (i = epd_aa_kind_row_neon(st, tg, b, n, all, lvl, 15, 0, 16); i < n; i++)
 			b[i] = a[i];
 		CHECK_MEM(b, a, KN);
 		for (i = 0; i < KN; i++)

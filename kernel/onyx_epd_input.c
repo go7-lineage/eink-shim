@@ -32,6 +32,10 @@ static bool aa_all;
 module_param(aa_all, bool, 0644);
 MODULE_PARM_DESC(aa_all, "Regal: pulse every white pixel next to a dark one, as stock, not only next to changing ones");
 
+static bool night_edges = true;
+module_param(night_edges, bool, 0644);
+MODULE_PARM_DESC(night_edges, "Night: pulse black pixels next to changing light ones, as Regal does white ones next to dark");
+
 static bool gu_aa = true;
 module_param(gu_aa, bool, 0644);
 MODULE_PARM_DESC(gu_aa, "GC16 partial: pulse the white 4-neighbours of pixels turning white, as stock 4.3.1");
@@ -164,6 +168,7 @@ void epd_start(struct onyx_epd *p)
 	int ret;
 
 	epd_engine_set_aa_all(p->eng, READ_ONCE(aa_all));
+	epd_engine_set_night_edges(p->eng, READ_ONCE(night_edges));
 	epd_engine_set_gu_aa(p->eng, READ_ONCE(gu_aa));
 	epd_engine_set_defer_a2(p->eng, READ_ONCE(defer_a2));
 	while (epd_plane_pop(&p->pl, p->eng, conv, &d, &ret))

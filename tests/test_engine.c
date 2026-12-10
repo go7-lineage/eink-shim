@@ -761,12 +761,99 @@ TEST(engine_regal_edge_waits_with_its_pixel)
 	rig_free(&r);
 }
 
-TEST(engine_night_regal_has_no_edge_pulse)
+static void night_scene(struct rig *r)
+{
+	u32 x, y;
+
+	rig_init(r);
+	epd_engine_set_night_edges(r->e, true);
+	for (y = 0; y < H; y++)
+		for (x = 0; x < W; x++)
+			r->grey[y * W + x] = x < 24 ? 0xf0 : 0;
+	CHECK_EQ(submit(r, 0, 0, W, H, GC16, true, 9000), 0);
+	run(r);
+	r->ndone = 0;
+}
+
+TEST(engine_night_regal_pulses_black_next_to_a_changing_light_pixel)
+{
+	struct rig r;
+	u32 x, y;
+	int f, n = (int)fixture_frames(9, 0);
+
+	night_scene(&r);
+	r.grey[2 * W + 23] = 0;
+	r.grey[3 * W + 23] = 0;
+	CHECK_EQ(submit(&r, 0, 0, W, H, NIGHT, false, 1), 0);
+	for (f = 0; f < n; f++) {
+		CHECK_EQ(epd_engine_tick(r.e, r.frame), 1);
+		for (y = 0; y < H; y++)
+			for (x = 0; x < W; x++) {
+				u8 want = 0;
+
+				if (x == 23 && (y == 2 || y == 3))
+					want = fixture_drive(9, 0, (unsigned int)f, 0, 30);
+				else if (x == 24 && y >= 1 && y <= 4)
+					want = fixture_drive(9, 0, (unsigned int)f, 1, 0);
+				CHECK_EQ(drive_at(&r, x, y), want);
+			}
+	}
+	CHECK(!epd_engine_busy(r.e));
+	CHECK_EQ(r.ndone, 1);
+	rig_free(&r);
+}
+
+TEST(engine_night_regal_edges_can_be_switched_off)
+{
+	struct rig r;
+	u32 x, y;
+	int f, n = (int)fixture_frames(9, 0);
+
+	night_scene(&r);
+	epd_engine_set_night_edges(r.e, false);
+	r.grey[2 * W + 23] = 0;
+	CHECK_EQ(submit(&r, 0, 0, W, H, NIGHT, false, 1), 0);
+	for (f = 0; f < n; f++) {
+		CHECK_EQ(epd_engine_tick(r.e, r.frame), 1);
+		for (y = 0; y < H; y++)
+			for (x = 0; x < W; x++)
+				CHECK_EQ(drive_at(&r, x, y),
+					 x == 23 && y == 2 ? fixture_drive(9, 0, (unsigned int)f, 0, 30) : 0);
+	}
+	CHECK(!epd_engine_busy(r.e));
+	CHECK_EQ(r.ndone, 1);
+	rig_free(&r);
+}
+
+TEST(engine_night_regal_leaves_edges_of_unchanged_pixels_alone)
 {
 	struct rig r;
 
-	regal_scene(&r);
+	night_scene(&r);
 	CHECK_EQ(submit(&r, 0, 0, W, H, NIGHT, false, 1), 0);
+	CHECK(!epd_engine_busy(r.e));
+	CHECK_EQ(submit(&r, 0, 0, W, H, NIGHT, true, 2), 0);
+	CHECK(!epd_engine_busy(r.e));
+	CHECK_EQ(r.ndone, 2);
+	rig_free(&r);
+}
+
+TEST(engine_night_regal_can_pulse_every_old_edge)
+{
+	struct rig r;
+	u32 x, y;
+	int f, n = (int)fixture_frames(9, 0);
+
+	night_scene(&r);
+	epd_engine_set_aa_all(r.e, true);
+	CHECK_EQ(submit(&r, 0, 0, W, H, NIGHT, false, 1), 0);
+	for (f = 0; f < n; f++) {
+		CHECK_EQ(epd_engine_tick(r.e, r.frame), 1);
+		for (y = 0; y < H; y++)
+			for (x = 0; x < W; x++)
+				CHECK_EQ(drive_at(&r, x, y),
+					 x == 24 ? fixture_drive(9, 0, (unsigned int)f, 1, 0) : 0);
+	}
 	CHECK(!epd_engine_busy(r.e));
 	CHECK_EQ(r.ndone, 1);
 	rig_free(&r);
@@ -1534,7 +1621,7 @@ static void twin_done(void *ctx, u32 marker)
 static void twin_init(struct twin *t, unsigned int *seed)
 {
 	bool plain = test_rand(seed) % 4 != 0, defer = test_rand(seed) & 1, aa_all = test_rand(seed) & 1;
-	bool halo = test_rand(seed) & 1;
+	bool halo = test_rand(seed) & 1, night = test_rand(seed) & 1;
 	struct epd_engine_cfg c = {
 		.timing = &neon_timing, .temp_c = 10, .marker_done = twin_done,
 	};
@@ -1555,6 +1642,7 @@ static void twin_init(struct twin *t, unsigned int *seed)
 			abort();
 		epd_engine_set_defer_a2(t->e[i], defer);
 		epd_engine_set_aa_all(t->e[i], aa_all);
+		epd_engine_set_night_edges(t->e[i], night);
 		epd_engine_set_gu_aa(t->e[i], halo);
 		epd_engine_set_neon_merge(t->e[i], i == 1);
 	}

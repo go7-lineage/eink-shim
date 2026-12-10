@@ -436,18 +436,19 @@ void epd_or_row_neon(u8 *dst, const u8 *src, u32 n)
 		dst[x] |= src[x];
 }
 
-/* Regal: white pixels, dark pixels that change (or all of them), and the other dark ones */
-u32 epd_aa_kind_row_neon(const u8 *state, const u8 *target, u8 *kind, u32 n, bool all, u8 white, u8 dark, u8 other)
+/* Regal: pixels at the edge level, the others that change (or all of them), and the rest */
+u32 epd_aa_kind_row_neon(const u8 *state, const u8 *target, u8 *kind, u32 n, bool all, u8 level, u8 edge, u8 near,
+			 u8 other)
 {
 	const uint8x16_t every = vdupq_n_u8(all ? 0xff : 0);
 	u32 x;
 
 	for (x = 0; x + 16 <= n; x += 16) {
-		const uint8x16_t level = vshrq_n_u8(vld1q_u8(state + x), 4);
-		const uint8x16_t moves = vornq_u8(every, vceqq_u8(vld1q_u8(target + x), level));
+		const uint8x16_t cur = vshrq_n_u8(vld1q_u8(state + x), 4);
+		const uint8x16_t moves = vornq_u8(every, vceqq_u8(vld1q_u8(target + x), cur));
 
-		vst1q_u8(kind + x, vbslq_u8(vceqq_u8(level, vdupq_n_u8(15)), vdupq_n_u8(white),
-					    vbslq_u8(moves, vdupq_n_u8(dark), vdupq_n_u8(other))));
+		vst1q_u8(kind + x, vbslq_u8(vceqq_u8(cur, vdupq_n_u8(level)), vdupq_n_u8(edge),
+					    vbslq_u8(moves, vdupq_n_u8(near), vdupq_n_u8(other))));
 	}
 	return x;
 }

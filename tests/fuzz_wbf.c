@@ -72,6 +72,7 @@ static void check_engine(const u8 *wbf, size_t size, const u8 *ops, size_t nops)
 	e = epd_engine_create(&ec, wbf, size, &err);
 	if (!e)
 		return;
+	epd_engine_set_night_edges(e, true);
 	epd_frame_template(&tiny, frame);
 	for (i = 0; i + 4 <= nops && i < 4 * 64; i += 4) {
 		struct epd_update u = {

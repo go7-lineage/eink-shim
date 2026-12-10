@@ -32,6 +32,7 @@ int epd_engine_set_temp_mc(struct epd_engine *e, int temp_mc);
 void epd_engine_temp_range(const struct epd_engine *e, int *lo, int *hi);
 int epd_engine_set_cut(struct epd_engine *e, int cut);
 void epd_engine_set_aa_all(struct epd_engine *e, bool all);
+void epd_engine_set_night_edges(struct epd_engine *e, bool on);
 void epd_engine_set_gu_aa(struct epd_engine *e, bool on);
 void epd_engine_set_defer_a2(struct epd_engine *e, bool on);
 void epd_engine_set_swap(struct epd_engine *e, bool on);
