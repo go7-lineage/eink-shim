@@ -425,7 +425,7 @@ TEST(ui_flash_serves_a_pending_gc_interval_gc16)
 	epd_ui_release(&r.ui);
 }
 
-TEST(ui_big_burst_pass_takes_its_rows_out_of_the_gc_interval_gc16)
+TEST(ui_big_burst_pass_restarts_the_gc_interval)
 {
 	struct ui_rig r;
 	u64 wait = 0;
@@ -445,19 +445,22 @@ TEST(ui_big_burst_pass_takes_its_rows_out_of_the_gc_interval_gc16)
 	CHECK_EQ(frame(&r, 3000), 1);
 	poke(&r, 9, 12);
 	CHECK_EQ(frame(&r, 4000), 1);
-	CHECK_EQ(gc_pass(&r, 4000), 1);
+	CHECK_EQ(step(&r, 4400, &wait), EPD_UI_IDLE);
+	poke(&r, 9, 12);
+	CHECK_EQ(frame(&r, 5000), 1);
+	CHECK_EQ(gc_pass(&r, 5000), 1);
 	EXPECT_REQ(&r, 8, 12, 8, 1, 2, 0x1000, 1);
 	epd_ui_release(&r.ui);
 }
 
-TEST(ui_big_burst_pass_keeps_dirty_rows_reaching_outside_it)
+TEST(ui_big_burst_pass_covers_all_dirty_rows)
 {
 	struct ui_rig r;
 	u64 wait = 0;
 	u32 y;
 
 	ui_rig_init(&r, EPD_UI_SPEED);
-	r.cfg.gc_interval = 3;
+	r.cfg.gc_interval = 2;
 	r.cfg.big_pct = 50;
 	CHECK_EQ(frame(&r, 0), 1);
 	seed(&r, 1);
@@ -467,13 +470,15 @@ TEST(ui_big_burst_pass_keeps_dirty_rows_reaching_outside_it)
 		poke_span(&r, 16, W, y);
 	CHECK_EQ(frame(&r, 2000), 1);
 	CHECK_EQ(step(&r, 2400, &wait), EPD_UI_SEND);
-	EXPECT_REQ(&r, 16, 0, 16, H, 2, 0x1000, 1);
-	poke(&r, 9, 2);
+	EXPECT_REQ(&r, 8, 0, 24, H, 2, 0x1000, 1);
+	poke(&r, 9, 12);
 	CHECK_EQ(frame(&r, 3000), 1);
-	poke(&r, 9, 2);
+	poke(&r, 9, 12);
 	CHECK_EQ(frame(&r, 4000), 1);
-	CHECK_EQ(gc_pass(&r, 4000), 1);
-	EXPECT_REQ(&r, 8, 2, 24, 1, 2, 0x1000, 1);
+	poke(&r, 9, 12);
+	CHECK_EQ(frame(&r, 5000), 1);
+	CHECK_EQ(gc_pass(&r, 5000), 1);
+	EXPECT_REQ(&r, 8, 12, 8, 1, 2, 0x1000, 1);
 	epd_ui_release(&r.ui);
 }
 
@@ -842,21 +847,86 @@ TEST(ui_regal_modes_can_settle_with_their_own_waveform)
 	}
 }
 
-TEST(ui_long_bursts_never_get_gc16)
+static u64 long_big_burst(struct ui_rig *r, u64 t)
+{
+	int i;
+
+	for (i = 0; i < 10; i++, t += 50) {
+		poke(r, 0, 0);
+		CHECK_EQ(frame(r, t), 1);
+	}
+	poke_rows(r, 0, H);
+	CHECK_EQ(frame(r, t), 1);
+	return t;
+}
+
+TEST(ui_long_big_burst_gets_gc16_after_a_second)
 {
 	struct ui_rig r;
-	u64 wait = 0, t = 1000;
-	int i;
+	u64 wait = 0, t;
 
 	ui_rig_init(&r, EPD_UI_SPEED);
 	CHECK_EQ(frame(&r, 0), 1);
 	r.cfg.big_pct = 50;
-	for (i = 0; i < 10; i++, t += 50) {
-		poke(&r, 0, 0);
-		CHECK_EQ(frame(&r, t), 1);
-	}
-	poke_rows(&r, 0, H);
-	CHECK_EQ(frame(&r, t), 1);
+	t = long_big_burst(&r, 1000);
+	CHECK_EQ(step(&r, t + 400, &wait), EPD_UI_WAIT);
+	CHECK_EQ(step(&r, t + 999, &wait), EPD_UI_WAIT);
+	CHECK_EQ(wait, 1);
+	CHECK_EQ(step(&r, t + 1000, &wait), EPD_UI_SEND);
+	EXPECT_REQ(&r, 0, 0, W, H, 2, 0x1000, 1);
+	CHECK_EQ(step(&r, t + 5000, &wait), EPD_UI_IDLE);
+	epd_ui_release(&r.ui);
+}
+
+TEST(ui_pending_big_burst_pass_outlasts_a_small_burst)
+{
+	struct ui_rig r;
+	u64 wait = 0, t;
+
+	ui_rig_init(&r, EPD_UI_SPEED);
+	CHECK_EQ(frame(&r, 0), 1);
+	seed(&r, 1);
+	r.cfg.big_pct = 50;
+	t = long_big_burst(&r, 1000);
+	poke(&r, 9, 1);
+	CHECK_EQ(frame(&r, t + 500), 1);
+	CHECK_EQ(step(&r, t + 899, &wait), EPD_UI_WAIT);
+	CHECK_EQ(wait, 1);
+	CHECK_EQ(step(&r, t + 900, &wait), EPD_UI_SEND);
+	EXPECT_REQ(&r, 0, 0, W, H, 2, 0x1000, 1);
+	epd_ui_release(&r.ui);
+}
+
+TEST(ui_pending_big_burst_pass_waits_for_resumed_motion)
+{
+	struct ui_rig r;
+	u64 wait = 0, t;
+
+	ui_rig_init(&r, EPD_UI_SPEED);
+	CHECK_EQ(frame(&r, 0), 1);
+	seed(&r, 1);
+	r.cfg.big_pct = 50;
+	t = long_big_burst(&r, 1000);
+	t = long_big_burst(&r, t + 600);
+	CHECK_EQ(step(&r, t + 999, &wait), EPD_UI_WAIT);
+	CHECK_EQ(step(&r, t + 1000, &wait), EPD_UI_SEND);
+	CHECK_EQ(step(&r, t + 5000, &wait), EPD_UI_IDLE);
+	epd_ui_release(&r.ui);
+}
+
+TEST(ui_turning_big_bursts_off_drops_a_pending_pass)
+{
+	struct ui_rig r;
+	u64 wait = 0, t;
+
+	ui_rig_init(&r, EPD_UI_SPEED);
+	CHECK_EQ(frame(&r, 0), 1);
+	seed(&r, 1);
+	r.cfg.big_pct = 50;
+	t = long_big_burst(&r, 1000);
+	r.cfg.big_pct = 0;
+	poke(&r, 9, 1);
+	CHECK_EQ(frame(&r, t + 500), 1);
 	CHECK_EQ(step(&r, t + 5000, &wait), EPD_UI_IDLE);
 	epd_ui_release(&r.ui);
 }

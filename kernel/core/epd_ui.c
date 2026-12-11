@@ -13,8 +13,9 @@
 #define UI_BIG_QUIET_MS		400
 /* a frame after this much quiet counts towards gc_interval */
 #define UI_INTERACTION_MS	500
-/* bursts longer than this never get GC16 */
+/* a burst of more than this many frames is motion: its GC16 waits UI_MOTION_QUIET_MS (stock's scroll delay) */
 #define UI_BIG_MAX_FRAMES	10
+#define UI_MOTION_QUIET_MS	1000
 #define UI_FLASH_MIN_MS		500
 #define UI_FLASH_QUIET_MS	150
 
@@ -283,9 +284,11 @@ static bool ui_burst_add(struct epd_ui *u, bool new_burst, int pct)
 		return false;
 	if (u->burst_frames < 0xffffffffu)
 		u->burst_frames++;
+	if (u->big_pending)
+		return true;
 	for (y = 0; y < u->h; y++)
 		area += u->burst[y].end - u->burst[y].start;
-	return u->burst_frames <= UI_BIG_MAX_FRAMES && area * 100 >= (u64)pct * u->w * u->h;
+	return area * 100 >= (u64)pct * u->w * u->h;
 }
 
 enum ui_kind { UI_GC16, UI_TRANSIENT, UI_NORMAL };
@@ -500,8 +503,8 @@ enum epd_ui_step epd_ui_step(struct epd_ui *u, const struct epd_ui_cfg *cfg, u64
 	} else if (u->gc_pending || u->big_pending) {
 		wf = UI_GC_WF;
 		flag = UI_GC_FLAG;
-		quiet = UI_BIG_QUIET_MS;
-		a = u->gc_pending ? u->dirty : u->burst;
+		quiet = u->big_pending && u->burst_frames > UI_BIG_MAX_FRAMES ? UI_MOTION_QUIET_MS : UI_BIG_QUIET_MS;
+		a = u->dirty;
 		b = u->transient;
 	} else if (u->settle_mode >= 0) {
 		const struct ui_mode *sm = cfg->settle_regal ? ui_mode(u->settle_mode) : &ui_modes[EPD_UI_NORMAL];
@@ -522,9 +525,10 @@ enum epd_ui_step epd_ui_step(struct epd_ui *u, const struct epd_ui_cfg *cfg, u64
 	}
 	if (flash) {
 		ui_flash_done(u, now);
-		u->settled = 0;
 		ui_burst_reset(u);
 	}
+	if (gc16)
+		u->settled = 0;
 	u->settle_mode = -1;
 	u->big_pending = false;
 	u->gc_pending &= !gc16;
