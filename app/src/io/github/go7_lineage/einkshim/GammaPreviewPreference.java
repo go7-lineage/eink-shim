@@ -11,30 +11,24 @@ import androidx.preference.PreferenceViewHolder;
 public final class GammaPreviewPreference extends Preference {
     private static final int[] IMAGES = {
         R.drawable.gamma_preview_tetons,
-        R.drawable.gamma_preview_three_deuces,
-        R.drawable.gamma_preview_union_station,
-        R.drawable.gamma_preview_alice,
-        R.drawable.gamma_preview_roundhouse_wipers,
-        R.drawable.gamma_preview_melencolia,
+        R.drawable.gamma_preview_xia_gui,
+        R.drawable.gamma_preview_kilimanjaro,
         R.drawable.gamma_preview_yosemite_map,
+        R.drawable.gamma_preview_k2,
     };
     private static final int[] TITLES = {
         R.string.preview_tetons_title,
-        R.string.preview_three_deuces_title,
-        R.string.preview_union_station_title,
-        R.string.preview_alice_title,
-        R.string.preview_roundhouse_wipers_title,
-        R.string.preview_melencolia_title,
+        R.string.preview_xia_gui_title,
+        R.string.preview_kilimanjaro_title,
         R.string.preview_yosemite_map_title,
+        R.string.preview_k2_title,
     };
     private static final int[] CREDITS = {
         R.string.preview_tetons_credit,
-        R.string.preview_three_deuces_credit,
-        R.string.preview_union_station_credit,
-        R.string.preview_alice_credit,
-        R.string.preview_roundhouse_wipers_credit,
-        R.string.preview_melencolia_credit,
+        R.string.preview_xia_gui_credit,
+        R.string.preview_kilimanjaro_credit,
         R.string.preview_yosemite_map_credit,
+        R.string.preview_k2_credit,
     };
 
     private int page;

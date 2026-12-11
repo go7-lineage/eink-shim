@@ -15,9 +15,9 @@
         <ImageView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:contentDescription="@string/preview_three_deuces_title"
+            android:contentDescription="@string/preview_kilimanjaro_title"
             android:scaleType="center"
-            android:src="@drawable/gamma_preview_three_deuces" />
+            android:src="@drawable/gamma_preview_kilimanjaro" />
 
         <View
             android:layout_width="match_parent"
