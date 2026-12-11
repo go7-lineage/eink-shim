@@ -3,6 +3,7 @@ package io.github.go7_lineage.einkshim;
 import android.content.Context;
 import android.util.AttributeSet;
 import android.view.View;
+import android.widget.ImageView;
 
 import androidx.preference.Preference;
 import androidx.preference.PreferenceViewHolder;
@@ -22,6 +23,8 @@ public final class DitherPreviewPreference extends Preference {
     public void onBindViewHolder(PreferenceViewHolder holder) {
         super.onBindViewHolder(holder);
         content = holder.findViewById(R.id.dither_content);
+        PreviewBox.show((ImageView) holder.findViewById(R.id.dither_image),
+                R.drawable.gamma_preview_kilimanjaro, R.drawable.gamma_preview_kilimanjaro_pane);
     }
 
     void redraw() {

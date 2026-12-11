@@ -13,11 +13,11 @@
         android:orientation="vertical">
 
         <ImageView
+            android:id="@+id/dither_image"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:contentDescription="@string/preview_kilimanjaro_title"
-            android:scaleType="center"
-            android:src="@drawable/gamma_preview_kilimanjaro" />
+            android:scaleType="center" />
 
         <View
             android:layout_width="match_parent"

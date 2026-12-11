@@ -16,6 +16,13 @@ public final class GammaPreviewPreference extends Preference {
         R.drawable.gamma_preview_yosemite_map,
         R.drawable.gamma_preview_k2,
     };
+    private static final int[] PANE_IMAGES = {
+        R.drawable.gamma_preview_tetons_pane,
+        R.drawable.gamma_preview_xia_gui_pane,
+        R.drawable.gamma_preview_kilimanjaro_pane,
+        R.drawable.gamma_preview_yosemite_map_pane,
+        R.drawable.gamma_preview_k2_pane,
+    };
     private static final int[] TITLES = {
         R.string.preview_tetons_title,
         R.string.preview_xia_gui_title,
@@ -55,7 +62,7 @@ public final class GammaPreviewPreference extends Preference {
 
     private void show(int p) {
         page = p % IMAGES.length;
-        image.setImageResource(IMAGES[page]);
+        PreviewBox.show(image, IMAGES[page], PANE_IMAGES[page]);
         image.setContentDescription(getContext().getString(TITLES[page]));
         title.setText(TITLES[page]);
         credit.setText(CREDITS[page]);
