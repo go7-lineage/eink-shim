@@ -656,6 +656,44 @@ TEST(engine_mode_14_is_built_in)
 	rig_free(&r);
 }
 
+TEST(engine_init_clear_from_one_white_row_runs_before_the_first_frame)
+{
+	const struct epd_update clear = { .width = W, .height = H, .mode = EPD_MODE_INIT, .full = true, .marker = 1 };
+	int f, n_init = (int)fixture_frames(0, 0), n_gc = (int)fixture_frames(2, 0);
+	u8 white_row[W];
+	struct rig r;
+	u32 x, y;
+
+	memset(white_row, 0xff, sizeof(white_row));
+	rig_init(&r);
+	pattern(&r, 2);
+	CHECK_EQ(epd_engine_mode_frames(r.e, EPD_MODE_INIT, true), n_init);
+	CHECK_EQ(epd_engine_submit(r.e, &clear, white_row, 0), 0);
+	CHECK_EQ(submit(&r, 0, 0, W, H, GC16, true, 2), 0);
+	for (f = 0; f < n_init; f++) {
+		CHECK_EQ(epd_engine_tick(r.e, r.frame), 1);
+		for (y = 0; y < H; y++)
+			for (x = 0; x < W; x++)
+				CHECK_EQ(drive_at(&r, x, y), fixture_drive(0, 0, (unsigned int)f, 30, 0));
+	}
+	CHECK_EQ(r.ndone, 1);
+	CHECK_EQ(r.done[0], 1);
+	for (f = 0; f < n_gc; f++) {
+		CHECK_EQ(epd_engine_tick(r.e, r.frame), 1);
+		for (y = 0; y < H; y++)
+			for (x = 0; x < W; x++)
+				CHECK_EQ(drive_at(&r, x, y),
+					 fixture_drive(2, 0, (unsigned int)f, 2u * (r.grey[y * W + x] >> 4), 30));
+	}
+	CHECK(!epd_engine_busy(r.e));
+	CHECK_EQ(r.ndone, 2);
+	CHECK_EQ(r.done[1], 2);
+	for (y = 0; y < H; y++)
+		for (x = 0; x < W; x++)
+			CHECK_EQ(epd_engine_level(r.e, x, y), r.grey[y * W + x] >> 4);
+	rig_free(&r);
+}
+
 static void regal_scene(struct rig *r)
 {
 	u32 x, y;

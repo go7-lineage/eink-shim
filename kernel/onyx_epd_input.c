@@ -161,6 +161,16 @@ void epd_submit_grey(struct onyx_epd *p, const struct epd_request *r, const u8 *
 	epd_push(p, r, 1);
 }
 
+static void epd_clear_panel(struct onyx_epd *p)
+{
+	static const u8 white_row[EPD_W] = { [0 ... EPD_W - 1] = 0xff };
+	const struct epd_update u = { .width = EPD_W, .height = EPD_H, .mode = EPD_MODE_INIT, .full = true };
+	int ret = epd_engine_submit(p->eng, &u, white_row, 0);
+
+	if (ret)
+		drm_warn(&p->drm, "clearing the panel failed: %d\n", ret);
+}
+
 void epd_start(struct onyx_epd *p)
 {
 	u32 conv = READ_ONCE(y1_ordered) ? EPD_CONV_Y1_ORDERED | (READ_ONCE(y1_dither) & 3) << 29 : 0;
@@ -171,6 +181,10 @@ void epd_start(struct onyx_epd *p)
 	epd_engine_set_night_edges(p->eng, READ_ONCE(night_edges));
 	epd_engine_set_gu_aa(p->eng, READ_ONCE(gu_aa));
 	epd_engine_set_defer_a2(p->eng, READ_ONCE(defer_a2));
+	if (!p->cleared && p->pl.q.n) {
+		p->cleared = true;
+		epd_clear_panel(p);
+	}
 	while (epd_plane_pop(&p->pl, p->eng, conv, &d, &ret))
 		if (ret)
 			drm_dbg(&p->drm, "update mode %d dropped: %d\n", d.upd.mode, ret);
