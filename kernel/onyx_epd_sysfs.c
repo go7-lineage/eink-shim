@@ -276,6 +276,28 @@ static ssize_t shutdown_store(struct device *dev, struct device_attribute *attr,
 }
 static DEVICE_ATTR_WO(shutdown);
 
+static ssize_t touch_wake_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	struct onyx_epd *p = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%d\n", READ_ONCE(p->touch_wake));
+}
+
+static ssize_t touch_wake_store(struct device *dev, struct device_attribute *attr,
+				const char *buf, size_t count)
+{
+	struct onyx_epd *p = dev_get_drvdata(dev);
+	bool v;
+	int ret = kstrtobool(buf, &v);
+
+	if (ret)
+		return ret;
+	WRITE_ONCE(p->touch_wake, v);
+	epd_touch_wake_update(p);
+	return count;
+}
+static DEVICE_ATTR_RW(touch_wake);
+
 static struct attribute *epd_attrs[] = {
 	&dev_attr_cut_frame_num.attr,
 	&dev_attr_test_pattern.attr,
@@ -288,6 +310,7 @@ static struct attribute *epd_attrs[] = {
 	&dev_attr_ui_levels.attr,
 	&dev_attr_ui_flash.attr,
 	&dev_attr_shutdown.attr,
+	&dev_attr_touch_wake.attr,
 	NULL
 };
 

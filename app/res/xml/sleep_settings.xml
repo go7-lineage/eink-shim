@@ -2,6 +2,12 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     android:title="@string/sleep_title">
 
+    <SwitchPreferenceCompat
+        android:key="tap"
+        android:title="@string/sleep_tap"
+        android:summary="@string/sleep_tap_summary"
+        android:persistent="false" />
+
     <ListPreference
         android:key="delay"
         android:title="@string/sleep_delay"

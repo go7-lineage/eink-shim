@@ -24,6 +24,7 @@ import java.util.Set;
 public class SleepFragment extends SettingsBasePreferenceFragment
         implements PageActivity.Page, Preference.OnPreferenceChangeListener {
     private ListPreference delay;
+    private SwitchPreferenceCompat tap;
     private PreferenceCategory apps;
 
     @Override
@@ -32,6 +33,8 @@ public class SleepFragment extends SettingsBasePreferenceFragment
         delay = findPreference("delay");
         delay.setSummaryProvider(ListPreference.SimpleSummaryProvider.getInstance());
         delay.setOnPreferenceChangeListener(this);
+        tap = findPreference("tap");
+        tap.setOnPreferenceChangeListener(this);
         apps = findPreference("apps");
         PackageManager pm = requireContext().getPackageManager();
         List<ResolveInfo> found = pm.queryIntentActivities(
@@ -70,6 +73,7 @@ public class SleepFragment extends SettingsBasePreferenceFragment
                 ((SwitchPreferenceCompat) p).setChecked(on.contains(p.getKey()));
             }
         }
+        tap.setChecked(Props.touchWake());
         delay.setValue(Long.toString(ReadingSuspend.delay(Settings.Global.getLong(cr,
                 ReadingSuspend.DELAY_MS, ReadingSuspend.DEFAULT_DELAY_MS))));
     }
@@ -84,6 +88,10 @@ public class SleepFragment extends SettingsBasePreferenceFragment
     @Override
     public boolean onPreferenceChange(Preference p, Object value) {
         ContentResolver cr = requireContext().getContentResolver();
+        if (p == tap) {
+            Props.setTouchWake(requireContext(), (Boolean) value);
+            return true;
+        }
         if (p == delay) {
             return Settings.Global.putLong(cr, ReadingSuspend.DELAY_MS,
                     Long.parseLong((String) value));

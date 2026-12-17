@@ -15,6 +15,7 @@ final class Props {
     private static final String GC = "persist.vendor.eink_shim.gc";
     private static final String FULL = "persist.vendor.eink_shim.full";
     private static final String DITHER = "persist.vendor.eink_shim.dither";
+    private static final String TOUCH_WAKE = "persist.vendor.eink_shim.touch_wake";
     // PEAK_REFRESH_RATE, hidden
     private static final String PEAK_REFRESH_RATE = "peak_refresh_rate";
     /** SurfaceFlinger's lowest rate, every second frame of the 40 Hz display mode */
@@ -33,6 +34,14 @@ final class Props {
     };
 
     private Props() {
+    }
+
+    static boolean touchWake() {
+        return "1".equals(SystemProperties.get(TOUCH_WAKE, "0"));
+    }
+
+    static void setTouchWake(Context c, boolean on) {
+        set(c, TOUCH_WAKE, on ? "1" : "0");
     }
 
     static boolean gammaOn() {

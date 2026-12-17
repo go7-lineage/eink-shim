@@ -148,15 +148,18 @@ static const struct drm_plane_helper_funcs epd_plane_helper_funcs = {
 	.atomic_update = epd_plane_atomic_update,
 };
 
-static void epd_touch_wake(struct onyx_epd *p, bool on)
+void epd_touch_wake_update(struct onyx_epd *p)
 {
 	if (p->touch && device_can_wakeup(p->touch))
-		device_set_wakeup_enable(p->touch, on);
+		device_set_wakeup_enable(p->touch, READ_ONCE(p->crtc_on) && READ_ONCE(p->touch_wake));
 }
 
 static void epd_crtc_atomic_enable(struct drm_crtc *crtc, struct drm_atomic_state *state)
 {
-	epd_touch_wake(to_epd(crtc->dev), true);
+	struct onyx_epd *p = to_epd(crtc->dev);
+
+	WRITE_ONCE(p->crtc_on, true);
+	epd_touch_wake_update(p);
 }
 
 static void epd_crtc_atomic_disable(struct drm_crtc *crtc, struct drm_atomic_state *state)
@@ -165,7 +168,8 @@ static void epd_crtc_atomic_disable(struct drm_crtc *crtc, struct drm_atomic_sta
 	struct epd_request r;
 	int idx;
 
-	epd_touch_wake(p, false);
+	WRITE_ONCE(p->crtc_on, false);
+	epd_touch_wake_update(p);
 	if (!drm_dev_enter(crtc->dev, &idx))
 		return;
 	mutex_lock(&p->in_lock);

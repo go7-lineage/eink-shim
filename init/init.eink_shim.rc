@@ -35,6 +35,11 @@ on property:persist.vendor.eink_shim.gamma=*
 on property:persist.vendor.eink_shim.levels=*
     write /sys/devices/virtual/sepdc/debug/ui_levels ${persist.vendor.eink_shim.levels}
 
+# Reading suspend: let a tap wake the Go 7 from a screen-on suspend (keeps the touchscreen powered, ~2.6 mA); off
+# unless set, page keys always wake it
+on property:persist.vendor.eink_shim.touch_wake=*
+    write /sys/devices/virtual/sepdc/debug/touch_wake ${persist.vendor.eink_shim.touch_wake}
+
 on property:persist.vendor.eink_shim.dither=bayer16
     write /sys/module/onyx_epd/parameters/y1_ordered 1
     write /sys/module/onyx_epd/parameters/y1_dither 0

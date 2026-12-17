@@ -78,6 +78,8 @@ struct onyx_epd {
 
 	struct device_node *dsi_np;
 	struct device *touch;
+	bool touch_wake;
+	bool crtc_on;
 	struct drm_client_dev client;
 	bool client_ok;
 	struct mutex link_lock;
@@ -167,6 +169,7 @@ void epd_submit_drawn(struct onyx_epd *p, const struct epd_request *r, int n);
 void epd_submit_grey(struct onyx_epd *p, const struct epd_request *r, const u8 *grey);
 void epd_start(struct onyx_epd *p);
 void epd_redraw(struct onyx_epd *p);
+void epd_touch_wake_update(struct onyx_epd *p);
 void epd_ui_work(struct work_struct *work);
 u64 epd_now_ms(void);
 void epd_set_cut(struct onyx_epd *p, u32 cut);
