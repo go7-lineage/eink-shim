@@ -13,6 +13,7 @@
 #define UI_BIG_QUIET_MS		400
 /* a frame after this much quiet counts towards gc_interval */
 #define UI_INTERACTION_MS	500
+#define UI_TINY_DIV		2000
 /* a burst of more than this many frames is motion: its GC16 waits UI_MOTION_QUIET_MS (stock's scroll delay) */
 #define UI_BIG_MAX_FRAMES	10
 #define UI_MOTION_QUIET_MS	1000
@@ -287,11 +288,18 @@ static int ui_bands(const struct epd_ui *u, const struct epd_ui_span *a, const s
 	return n;
 }
 
-static bool ui_burst_add(struct epd_ui *u, bool new_burst, int pct)
+static u64 ui_area(const struct epd_ui *u, const struct epd_ui_span *s)
 {
 	u64 area = 0;
 	u32 y;
 
+	for (y = 0; y < u->h; y++)
+		area += s[y].end ? (u32)(s[y].end - s[y].start) : 0;
+	return area;
+}
+
+static bool ui_burst_add(struct epd_ui *u, bool new_burst, int pct)
+{
 	if (new_burst)
 		ui_burst_reset(u);
 	ui_spans_merge(u->h, u->burst, u->rows);
@@ -301,9 +309,7 @@ static bool ui_burst_add(struct epd_ui *u, bool new_burst, int pct)
 		u->burst_frames++;
 	if (u->big_pending)
 		return true;
-	for (y = 0; y < u->h; y++)
-		area += u->burst[y].end - u->burst[y].start;
-	return area * 100 >= (u64)pct * u->w * u->h;
+	return ui_area(u, u->burst) * 100 >= (u64)pct * u->w * u->h;
 }
 
 enum ui_kind { UI_GC16, UI_TRANSIENT, UI_NORMAL };
@@ -314,7 +320,8 @@ struct ui_decision {
 	bool new_burst;
 };
 
-static void ui_decide(struct epd_ui *u, int mode, int gc_interval, bool fast, u64 now, struct ui_decision *d)
+static void ui_decide(struct epd_ui *u, int mode, int gc_interval, bool fast, bool tiny, u64 now,
+		      struct ui_decision *d)
 {
 	bool had = u->have_frame, gc = false, due = false;
 	u64 since = had && now > u->last_frame ? now - u->last_frame : 0;
@@ -329,10 +336,14 @@ static void ui_decide(struct epd_ui *u, int mode, int gc_interval, bool fast, u6
 		u->have_mode = true;
 		u->settled = 0;
 	}
-	if (QUIET_FOR(UI_INTERACTION_MS) && gc_interval > 0) {
-		if (u->settled < 0x7fffffff)
-			u->settled++;
-		due = u->settled > gc_interval;
+	if (!tiny) {
+		if ((!u->have_act || now >= u->last_act + UI_INTERACTION_MS) && gc_interval > 0) {
+			if (u->settled < 0x7fffffff)
+				u->settled++;
+			due = u->settled > gc_interval;
+		}
+		u->have_act = true;
+		u->last_act = now;
 	}
 	if (due && !gc && !ui_mode(mode)->debounced) {
 		u->settled = 0;
@@ -452,7 +463,8 @@ static int ui_frame(struct epd_ui *u, const struct epd_ui_cfg *cfg, bool changed
 	*cut = -1;
 	if (!changed)
 		return 0;
-	ui_decide(u, cfg->mode, cfg->gc_interval, !jump, now, &d);
+	ui_decide(u, cfg->mode, cfg->gc_interval, !jump, ui_area(u, u->rows) * UI_TINY_DIV < (u64)u->w * u->h, now,
+		  &d);
 	if (d.mode_changed)
 		*cut = m->debounced ? 0 : cfg->a2cut < 0 ? -1 : cfg->a2cut > 9 ? 9 : cfg->a2cut;
 	marker = ui_marker(u);

@@ -33,9 +33,9 @@ struct epd_ui {
 	struct epd_ui_span *transient;
 	struct epd_ui_span *dirty;
 	u32 burst_frames;
-	bool have_mode, have_frame;
+	bool have_mode, have_frame, have_act;
 	int last_mode;
-	u64 last_frame;
+	u64 last_frame, last_act;
 	int settled;
 	int settle_mode;
 	bool big_pending;

@@ -1532,3 +1532,127 @@ TEST(ui_grey_diff_ignores_a_change_of_colour_that_keeps_the_grey)
 	EXPECT_REQ(&r, 8, 5, 8, 1, 255, 0, 0);
 	epd_ui_release(&r.ui);
 }
+
+#define BW	250
+#define BH	64
+
+struct wide_rig {
+	struct epd_ui ui;
+	struct epd_ui_cfg cfg;
+	u8 fb[BW * BH * 4];
+	u8 grey[BW * BH];
+	struct epd_request req[EPD_UI_MAX_RECTS];
+};
+
+static struct wide_rig *wide_rig_new(void)
+{
+	struct wide_rig *r = calloc(1, sizeof(*r));
+
+	CHECK(r != NULL);
+	CHECK_EQ(epd_ui_init(&r->ui, BW, BH), 0);
+	r->cfg = (struct epd_ui_cfg){ .mode = EPD_UI_NORMAL, .gc_interval = 1, .a2cut = 3 };
+	return r;
+}
+
+static void wide_rig_free(struct wide_rig *r)
+{
+	epd_ui_release(&r->ui);
+	free(r);
+}
+
+static void wide_poke(struct wide_rig *r, u32 x, u32 y0, u32 y1)
+{
+	u32 y;
+
+	for (y = y0; y < y1; y++)
+		r->fb[(y * BW + x) * 4 + 1] ^= 0x40;
+}
+
+static int wide_frame(struct wide_rig *r, u64 now)
+{
+	int cut;
+
+	return epd_ui_frame_grey(&r->ui, &r->cfg, r->fb, BW * 4, sizeof(r->fb), r->grey, BW, false, NULL, now, r->req,
+				 &cut);
+}
+
+static bool wide_gc16(const struct wide_rig *r)
+{
+	return r->req[0].mode == 2 && r->req[0].flags == 0x1000;
+}
+
+TEST(ui_tiny_frames_do_not_count_towards_the_gc_interval)
+{
+	struct wide_rig *r = wide_rig_new();
+	u64 t = 0;
+	int i;
+
+	CHECK_EQ(wide_frame(r, t), 1);
+	CHECK(wide_gc16(r));
+	for (i = 0; i < 10; i++) {
+		t += 600;
+		wide_poke(r, 100, 20, 23);
+		CHECK_EQ(wide_frame(r, t), 1);
+		CHECK_EQ(r->req[0].mode, 255);
+	}
+	t += 600;
+	wide_poke(r, 200, 20, 25);
+	CHECK_EQ(wide_frame(r, t), 1);
+	CHECK_EQ(r->req[0].mode, 255);
+	t += 600;
+	wide_poke(r, 200, 20, 25);
+	CHECK_EQ(wide_frame(r, t), 1);
+	CHECK(wide_gc16(r));
+	wide_rig_free(r);
+}
+
+TEST(ui_tiny_frames_do_not_hide_the_quiet_before_an_interaction)
+{
+	struct wide_rig *r = wide_rig_new();
+	u64 t;
+
+	CHECK_EQ(wide_frame(r, 0), 1);
+	wide_poke(r, 200, 20, 30);
+	CHECK_EQ(wide_frame(r, 1000), 1);
+	CHECK_EQ(r->req[0].mode, 255);
+	for (t = 1300; t < 2500; t += 300) {
+		wide_poke(r, 100, 20, 23);
+		CHECK_EQ(wide_frame(r, t), 1);
+		CHECK_EQ(r->req[0].mode, 255);
+	}
+	wide_poke(r, 200, 20, 30);
+	CHECK_EQ(wide_frame(r, 2500), 1);
+	CHECK(wide_gc16(r));
+	wide_rig_free(r);
+}
+
+TEST(ui_a_change_of_one_two_thousandth_counts)
+{
+	struct wide_rig *r = wide_rig_new();
+
+	CHECK_EQ(wide_frame(r, 0), 1);
+	wide_poke(r, 100, 20, 24);
+	CHECK_EQ(wide_frame(r, 1000), 1);
+	CHECK_EQ(r->req[0].mode, 255);
+	wide_poke(r, 100, 20, 24);
+	CHECK_EQ(wide_frame(r, 2000), 1);
+	CHECK(wide_gc16(r));
+	wide_rig_free(r);
+}
+
+TEST(ui_quiet_runs_from_the_last_change_that_counts)
+{
+	struct wide_rig *r = wide_rig_new();
+
+	CHECK_EQ(wide_frame(r, 0), 1);
+	wide_poke(r, 200, 20, 30);
+	CHECK_EQ(wide_frame(r, 1000), 1);
+	CHECK_EQ(r->req[0].mode, 255);
+	wide_poke(r, 200, 20, 30);
+	CHECK_EQ(wide_frame(r, 1300), 1);
+	CHECK_EQ(r->req[0].mode, 255);
+	wide_poke(r, 200, 20, 30);
+	CHECK_EQ(wide_frame(r, 1900), 1);
+	CHECK(wide_gc16(r));
+	wide_rig_free(r);
+}
