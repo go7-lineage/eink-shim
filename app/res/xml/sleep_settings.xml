@@ -2,6 +2,11 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     android:title="@string/sleep_title">
 
+    <com.android.settingslib.widget.TopIntroPreference
+        android:key="intro"
+        android:title="@string/sleep_intro"
+        android:persistent="false" />
+
     <SwitchPreferenceCompat
         android:key="tap"
         android:title="@string/sleep_tap"

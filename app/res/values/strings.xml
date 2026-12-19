@@ -78,7 +78,8 @@
     <string name="sleep_apps">Apps</string>
     <string name="sleep_tap">Wake with a tap</string>
     <string name="sleep_tap_summary">A tap on the page also wakes it and turns the page. Page keys always do. Uses more battery while reading</string>
-    <string name="sleep_footer">While an app below is open and you haven\'t touched the Go 7 for this long, it sleeps between page turns. The page stays on the screen, and a page key (or a tap, with Wake with a tap on) wakes it and turns the page. KOReader does the same on Kobo readers.\n\nWhile it sleeps, the app\'s clocks, timers and animations pause, and downloads or page loads that don\'t keep the Go 7 awake stall. Turn an app off here if it misbehaves.\n\nIt doesn\'t sleep while Bluetooth is on.</string>
+    <string name="sleep_intro">While one of the apps below is open and you haven\'t touched the Go 7 for the time set below, it sleeps between page turns. The page stays on the screen, and a page key (or a tap, with Wake with a tap on) wakes it and turns the page. KOReader does the same on Kobo readers.</string>
+    <string name="sleep_footer">While it sleeps, the app\'s clocks, timers and animations pause, and downloads or page loads that don\'t keep the Go 7 awake stall. Turn an app off above if it misbehaves.\n\nIt doesn\'t sleep while Bluetooth is on or while the USB cable is plugged in.</string>
     <string name="search_sleep_keywords">suspend, standby, battery, idle, reading, page turn, e-ink</string>
     <string name="search_gamma_keywords">contrast, darken, black point, white point, levels, greys, e-ink</string>
     <string name="mode_footer">The E-Ink tile in Quick Settings also switches between these modes.</string>
