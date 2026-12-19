@@ -102,6 +102,7 @@ static void epd_plane_atomic_update(struct drm_plane *plane, struct drm_atomic_s
 	sf = epd_sleep_frame(&p->sleep, turning_on);
 	if (sf == EPD_SLEEP_SKIP)
 		goto unlock;
+	epd_power_hint(p);
 	fast = epd_fb_cached(p, fb);
 	if (fast) {
 		vaddr = fast;

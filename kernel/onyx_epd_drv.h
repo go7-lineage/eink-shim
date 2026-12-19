@@ -113,7 +113,9 @@ struct onyx_epd {
 	struct regulator *rail[EPD_NRAILS];
 	bool rail_on[EPD_NRAILS];
 	bool powered;
+	struct mutex power_lock;
 	struct delayed_work power_off;
+	struct work_struct power_hint;
 	struct delayed_work link_off;
 	struct delayed_work setup;
 	int tries;
@@ -150,6 +152,8 @@ void epd_power_up(struct onyx_epd *p);
 void epd_power_down(struct onyx_epd *p);
 void epd_power_off_later(struct onyx_epd *p);
 void epd_power_off_work(struct work_struct *w);
+void epd_power_hint(struct onyx_epd *p);
+void epd_power_hint_work(struct work_struct *w);
 
 void epd_temp_init(struct onyx_epd *p);
 void epd_temp_start(struct onyx_epd *p);

@@ -394,11 +394,13 @@ static int onyx_epd_probe(struct platform_device *pdev)
 	mutex_init(&p->lock);
 	mutex_init(&p->in_lock);
 	mutex_init(&p->link_lock);
+	mutex_init(&p->power_lock);
 	init_waitqueue_head(&p->wq);
 	init_waitqueue_head(&p->out_wq);
 	spin_lock_init(&p->out_lock);
 	epd_ring_init(&p->ring);
 	INIT_DELAYED_WORK(&p->power_off, epd_power_off_work);
+	INIT_WORK(&p->power_hint, epd_power_hint_work);
 	INIT_DELAYED_WORK(&p->link_off, epd_link_off_work);
 	INIT_DELAYED_WORK(&p->setup, epd_setup_work);
 	INIT_DELAYED_WORK(&p->ui_work, epd_ui_work);
@@ -533,6 +535,7 @@ static void onyx_epd_remove(struct platform_device *pdev)
 	epd_temp_stop(p);
 	kthread_stop(p->thread);
 	kthread_stop(p->out_thread);
+	cancel_work_sync(&p->power_hint);
 	cancel_delayed_work_sync(&p->power_off);
 	cancel_delayed_work_sync(&p->link_off);
 	epd_power_down(p);

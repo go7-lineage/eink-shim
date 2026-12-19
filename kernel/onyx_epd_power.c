@@ -25,8 +25,9 @@ void epd_power_up(struct onyx_epd *p)
 	int i;
 
 	cancel_delayed_work(&p->power_off);
-	if (p->powered || !hv)
-		return;
+	mutex_lock(&p->power_lock);
+	if (p->powered || !hv || READ_ONCE(p->suspended))
+		goto out;
 	__pm_stay_awake(p->ws);
 	for (i = 0; i < EPD_NRAILS; i++) {
 		if (!p->rail[i])
@@ -35,29 +36,47 @@ void epd_power_up(struct onyx_epd *p)
 		if (!p->rail_on[i])
 			drm_warn(&p->drm, "%s on failed\n", epd_rail_names[i]);
 	}
-	p->powered = true;
+	WRITE_ONCE(p->powered, true);
 	epd_stat(&p->st_power, t0);
+out:
+	mutex_unlock(&p->power_lock);
 }
 
 void epd_power_down(struct onyx_epd *p)
 {
 	int i;
 
-	if (!p->powered)
-		return;
-	for (i = EPD_NRAILS - 1; i >= 0; i--) {
-		if (p->rail_on[i])
-			regulator_disable(p->rail[i]);
-		p->rail_on[i] = false;
+	mutex_lock(&p->power_lock);
+	if (p->powered) {
+		for (i = EPD_NRAILS - 1; i >= 0; i--) {
+			if (p->rail_on[i])
+				regulator_disable(p->rail[i]);
+			p->rail_on[i] = false;
+		}
+		WRITE_ONCE(p->powered, false);
+		__pm_relax(p->ws);
 	}
-	p->powered = false;
-	__pm_relax(p->ws);
+	mutex_unlock(&p->power_lock);
 }
 
 void epd_power_off_later(struct onyx_epd *p)
 {
-	if (p->powered)
+	if (READ_ONCE(p->powered))
 		schedule_delayed_work(&p->power_off, msecs_to_jiffies(idle_ms));
+}
+
+void epd_power_hint(struct onyx_epd *p)
+{
+	if (epd_output_ready(p) && !READ_ONCE(p->powered) && !READ_ONCE(p->suspended))
+		queue_work(system_unbound_wq, &p->power_hint);
+}
+
+void epd_power_hint_work(struct work_struct *w)
+{
+	struct onyx_epd *p = container_of(w, struct onyx_epd, power_hint);
+
+	epd_power_up(p);
+	epd_power_off_later(p);
 }
 
 void epd_power_off_work(struct work_struct *w)
