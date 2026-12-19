@@ -24,7 +24,7 @@ bool epd_param_settle_full;
 module_param_named(settle_full, epd_param_settle_full, bool, 0644);
 MODULE_PARM_DESC(settle_full, "redraw after fast frames as a full update, with a flash, instead of a partial one");
 
-bool epd_param_grey_dither;
+bool epd_param_grey_dither = true;
 module_param_named(grey_dither, epd_param_grey_dither, bool, 0644);
 MODULE_PARM_DESC(grey_dither, "Normal/Regal/Night: dither pictures to the 16 grey levels with blue noise fixed to the screen, as stock's SurfaceFlinger, leaving near-black and near-white alone");
 

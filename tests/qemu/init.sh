@@ -278,10 +278,11 @@ echo night > $S/ui_mode
 pattern stripes
 [ "$(fval hash)" != "$h_plain" ] || fail "night stripes match plain stripes: hash $h_plain"
 echo normal > $S/ui_mode
+[ "$(cat /sys/module/onyx_epd/parameters/grey_dither)" = Y ] || fail "grey_dither default: $(cat /sys/module/onyx_epd/parameters/grey_dither)"
+echo 0 > /sys/module/onyx_epd/parameters/grey_dither || fail "grey_dither 0"
 pattern black
 pattern stripes
 h_plain=$(fval hash)
-[ "$(cat /sys/module/onyx_epd/parameters/grey_dither)" = N ] || fail "grey_dither default: $(cat /sys/module/onyx_epd/parameters/grey_dither)"
 echo 1 > /sys/module/onyx_epd/parameters/grey_dither || fail "grey_dither 1"
 pattern black
 pattern stripes
@@ -290,6 +291,7 @@ echo 0 > /sys/module/onyx_epd/parameters/grey_dither || fail "grey_dither 0"
 pattern black
 pattern stripes
 [ "$(fval hash)" = "$h_plain" ] || fail "stripes after grey_dither 0: hash $(fval hash), want $h_plain"
+echo 1 > /sys/module/onyx_epd/parameters/grey_dither || fail "grey_dither 1"
 pattern white
 echo speed > $S/ui_mode
 pattern white
