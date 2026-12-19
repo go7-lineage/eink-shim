@@ -362,6 +362,33 @@ echo none > /sys/power/pm_test
 log "after busy suspend: $(fake)"
 pattern white
 
+night_flash() {
+	echo "$1" > /sys/module/onyx_epd/parameters/night_gc || fail "night_gc $1"
+	idle
+	f0=$(fval frames)
+	echo 1 > $S/ui_flash || fail "ui_flash in night, night_gc $1"
+	drawn "a night flash, night_gc $1"
+	nf=$(($(fval frames) - f0))
+}
+[ "$(cat /sys/module/onyx_epd/parameters/night_gc)" = N ] || fail "night_gc default: $(cat /sys/module/onyx_epd/parameters/night_gc)"
+idle
+hwc_start
+hwc on || fail "night_gc modeset: $(tail -1 /hwc.log)"
+echo night > $S/ui_mode
+f0=$(fval frames)
+hwc "frame 64" || fail "night_gc frame: $(tail -1 /hwc.log)"
+drawn "the first night frame"
+night_flash 0; n0=$nf
+night_flash 1; n1=$nf
+night_flash 0; n2=$nf
+[ "$n1" -lt "$n0" ] && [ "$n2" = "$n0" ] || fail "night_gc flash frames: off $n0, on $n1, off $n2"
+log "night_gc flash frames: off $n0, on $n1, off $n2"
+echo speed > $S/ui_mode
+idle
+hwc off || fail "night_gc power-off: $(tail -1 /hwc.log)"
+hwc_stop
+idle
+
 unload
 log "unloaded"
 load

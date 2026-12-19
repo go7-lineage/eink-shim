@@ -139,6 +139,7 @@ static inline bool epd_output_ready(struct onyx_epd *p)
 
 extern bool epd_param_settle_full;
 extern bool epd_param_grey_dither;
+extern bool epd_param_night_gc;
 extern bool epd_param_swap_rg;
 extern const struct drm_driver epd_drm_driver;
 extern const struct attribute_group *epd_groups[];

@@ -273,6 +273,7 @@ void epd_ui_work(struct work_struct *work)
 	mutex_lock(&p->in_lock);
 	p->ui_cfg.settle_full = READ_ONCE(epd_param_settle_full);
 	p->ui_cfg.settle_regal = READ_ONCE(settle_regal);
+	p->ui_cfg.night_gc = READ_ONCE(epd_param_night_gc);
 	st = epd_ui_step(&p->ui, &p->ui_cfg, epd_now_ms(), r, &n, &wait);
 	mutex_unlock(&p->in_lock);
 	if (st == EPD_UI_WAIT) {

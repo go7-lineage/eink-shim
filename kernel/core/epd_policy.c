@@ -9,6 +9,11 @@
 #define M_A2	EPD_MODE_A2
 #define M_AUTO	0xff
 
+static bool is_gc(int mode)
+{
+	return mode == M_GC16 || mode == EPD_MODE_NIGHT_GC;
+}
+
 void epd_policy_init(struct epd_policy *p)
 {
 	memset(p, 0, sizeof(*p));
@@ -21,8 +26,8 @@ void epd_policy_apply(struct epd_policy *p, const struct epd_request *in, struct
 	bool full = in->update_mode == 1, barrier;
 
 	barrier = (last == M_DU && mode != M_DU) ||
-		  (last == M_GC16 && !(p->last_flags & 8) && (mode == M_DU || mode == M_A2)) ||
-		  (mode == M_GC16 && !(in->flags & 8) && (last == M_DU || last == M_A2)) ||
+		  (is_gc(last) && !(p->last_flags & 8) && (mode == M_DU || mode == M_A2)) ||
+		  (is_gc(mode) && !(in->flags & 8) && (last == M_DU || last == M_A2)) ||
 		  (mode != M_A2 && last == M_A2) || in->jump;
 	if (mode == M_AUTO)
 		mode = M_GC16;
