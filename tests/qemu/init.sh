@@ -151,6 +151,17 @@ wait $kms
 drawn "the sleep image after kmsfill exits"
 [ "$(sleepval shown)" = 1 ] || fail "sleep image shown $(sleepval shown) after kmsfill exits"
 log "gamma: $(fake)"
+[ "$(cat /sys/module/onyx_epd/parameters/compare_thread)" = Y ] || fail "compare_thread default: $(cat /sys/module/onyx_epd/parameters/compare_thread)"
+echo 0 > /sys/module/onyx_epd/parameters/compare_thread || fail "compare_thread 0"
+idle
+f0=$(fval frames)
+kmsfill & kms=$!
+wait_for '[ "$(fval frames)" -gt "$f0" ] && settled' 30 || fail "kmsfill frame not shown with compare_thread 0: $(fake)"
+f0=$(fval frames)
+kill $kms
+wait $kms
+drawn "the sleep image after kmsfill exits with compare_thread 0"
+echo 1 > /sys/module/onyx_epd/parameters/compare_thread || fail "compare_thread 1"
 hwc_start() {
 	rm -f /hwc /hwc.log
 	mkfifo /hwc

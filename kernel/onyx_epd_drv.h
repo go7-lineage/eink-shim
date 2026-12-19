@@ -101,6 +101,11 @@ struct onyx_epd {
 	u64 frame_ns;
 	struct epd_pacer pace;
 
+	struct task_struct *in_thread;
+	wait_queue_head_t in_wq;
+	struct drm_framebuffer *in_fb;
+	bool in_full;
+
 	struct task_struct *thread;
 	wait_queue_head_t wq;
 	bool kick;
@@ -178,6 +183,8 @@ void epd_submit_grey(struct onyx_epd *p, const struct epd_request *r, const u8 *
 void epd_start(struct onyx_epd *p);
 void epd_redraw(struct onyx_epd *p);
 void epd_touch_wake_update(struct onyx_epd *p);
+void epd_in_flush(struct onyx_epd *p);
+int epd_in_thread(void *data);
 void epd_ui_work(struct work_struct *work);
 u64 epd_now_ms(void);
 void epd_set_cut(struct onyx_epd *p, u32 cut);
