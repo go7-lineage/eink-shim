@@ -1956,3 +1956,51 @@ TEST(engine_neon_merge_drives_the_same_frames)
 	}
 }
 #endif
+
+static bool busy_in(const struct rig *r, u16 left, u16 top, u16 w, u16 h)
+{
+	struct epd_update u = { .top = top, .left = left, .width = w, .height = h };
+
+	return epd_engine_busy_at(r->e, &u);
+}
+
+TEST(engine_busy_at_sees_running_updates)
+{
+	struct rig r;
+
+	rig_init_plain(&r);
+	settle(&r, 0);
+	CHECK(!busy_in(&r, 0, 0, W, H));
+	fill(&r, 15);
+	CHECK_EQ(submit(&r, 8, 2, 16, 2, GC16, true, 1), 0);
+	CHECK(busy_in(&r, 8, 2, 16, 2));
+	CHECK(busy_in(&r, 23, 3, 1, 1));
+	CHECK(busy_in(&r, 0, 0, 9, 3));
+	CHECK(!busy_in(&r, 24, 2, 8, 2));
+	CHECK(!busy_in(&r, 0, 2, 8, 2));
+	CHECK(!busy_in(&r, 8, 0, 16, 2));
+	CHECK(!busy_in(&r, 8, 4, 16, 2));
+	CHECK(!busy_in(&r, 24, 0, 8, 2));
+	run(&r);
+	CHECK(!busy_in(&r, 0, 0, W, H));
+	rig_free(&r);
+}
+
+TEST(engine_busy_at_sees_waiting_updates)
+{
+	struct rig r;
+
+	rig_init_plain_defer(&r);
+	settle(&r, 0);
+	fill(&r, 15);
+	CHECK_EQ(submit(&r, 0, 0, 24, 3, A2, true, 1), 0);
+	CHECK_EQ(submit(&r, 16, 2, 24, 2, A2, true, 2), 0);
+	CHECK(busy_in(&r, 32, 2, 8, 2));
+	CHECK(!busy_in(&r, 40, 2, 8, 2));
+	CHECK(!busy_in(&r, 32, 0, 8, 2));
+	CHECK(!busy_in(&r, 32, 4, 8, 2));
+	CHECK(!busy_in(&r, 8, 3, 8, 1));
+	run(&r);
+	CHECK(!busy_in(&r, 0, 0, W, H));
+	rig_free(&r);
+}

@@ -967,6 +967,28 @@ bool epd_engine_busy(const struct epd_engine *e)
 	return e->active || e->wait_head;
 }
 
+bool epd_engine_busy_at(const struct epd_engine *e, const struct epd_update *u)
+{
+	u32 x0 = u->left, y0 = u->top, x1 = x0 + u->width, y1 = y0 + u->height;
+	const struct epd_req *w;
+	int i;
+
+	for (i = 0; i < EPD_NLUTS; i++) {
+		const struct epd_lut *l = &e->lut[i];
+
+		if (l->active && l->x0 < x1 && x0 < l->x1 && l->y0 < y1 && y0 < l->y1)
+			return true;
+	}
+	for (w = e->wait_head; w; w = w->next) {
+		const struct epd_update *o = &w->upd;
+
+		if ((u32)o->left + w->x0 < x1 && x0 < (u32)o->left + w->x1 && (u32)o->top + w->y0 < y1 &&
+		    y0 < (u32)o->top + w->y1)
+			return true;
+	}
+	return false;
+}
+
 static void release_owner(struct epd_engine *e, const struct epd_lut *l, u8 id)
 {
 	EPD_SIMD_STATE;

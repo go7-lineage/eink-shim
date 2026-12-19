@@ -23,7 +23,7 @@ void epd_policy_apply(struct epd_policy *p, const struct epd_request *in, struct
 	barrier = (last == M_DU && mode != M_DU) ||
 		  (last == M_GC16 && !(p->last_flags & 8) && (mode == M_DU || mode == M_A2)) ||
 		  (mode == M_GC16 && !(in->flags & 8) && (last == M_DU || last == M_A2)) ||
-		  (mode != M_A2 && last == M_A2) || in->jump;
+		  (mode != M_A2 && last == M_A2);
 	if (mode == M_AUTO)
 		mode = M_GC16;
 
@@ -135,18 +135,34 @@ static bool queue_join(struct epd_decision *t, const struct epd_decision *d)
 	struct queue_rect both = { a.x0 > b.x0 ? a.x0 : b.x0, a.y0 > b.y0 ? a.y0 : b.y0,
 				   a.x1 < b.x1 ? a.x1 : b.x1, a.y1 < b.y1 ? a.y1 : b.y1 };
 
-	if (!(d->jump && !d->upd.full) && queue_area(&box) != queue_area(&a) + queue_area(&b) - queue_area(&both))
+	if (!(d->jump && !d->upd.full && queue_area(&both)) &&
+	    queue_area(&box) != queue_area(&a) + queue_area(&b) - queue_area(&both))
 		return false;
 	queue_set_rect(t, &box);
 	t->upd.marker = d->upd.marker;
+	t->barrier |= d->jump && d->barrier;
 	return true;
+}
+
+static void queue_remove(struct epd_queue *q, int i)
+{
+	for (; i + 1 < q->n; i++)
+		*queue_at(q, i) = *queue_at(q, i + 1);
+	q->n--;
+}
+
+static bool queue_meet(const struct epd_decision *a, const struct epd_decision *b)
+{
+	struct queue_rect r = queue_rect(a), s = queue_rect(b);
+
+	return r.x0 < s.x1 && s.x0 < r.x1 && r.y0 < s.y1 && s.y0 < r.y1;
 }
 
 static bool queue_drop_covered(struct epd_queue *q, const struct epd_decision *d)
 {
 	struct queue_rect outer = queue_rect(d);
 	bool barrier = false;
-	int i, k;
+	int i;
 
 	for (i = 0; i < q->n;) {
 		struct epd_decision *t = queue_at(q, i);
@@ -159,12 +175,30 @@ static bool queue_drop_covered(struct epd_queue *q, const struct epd_decision *d
 			continue;
 		}
 		barrier |= t->barrier;
-		for (k = i; k + 1 < q->n; k++)
-			*queue_at(q, k) = *queue_at(q, k + 1);
-		q->n--;
+		queue_remove(q, i);
 		q->coalesced++;
 	}
 	return barrier;
+}
+
+static void queue_absorb(struct epd_queue *q, int i)
+{
+	int k;
+
+	for (k = 0; k < q->n; k++) {
+		struct epd_decision *t = queue_at(q, i), *o = queue_at(q, k);
+		int to = k < i ? k : i, from = k < i ? i : k;
+		u32 marker = t->upd.marker;
+
+		if (k == i || !queue_same_kind(t, o) || !queue_meet(t, o))
+			continue;
+		queue_join(queue_at(q, to), queue_at(q, from));
+		queue_at(q, to)->upd.marker = marker;
+		queue_remove(q, from);
+		q->coalesced++;
+		i = to;
+		k = -1;
+	}
 }
 
 void epd_queue_push(struct epd_queue *q, const struct epd_decision *d)
@@ -181,6 +215,8 @@ void epd_queue_push(struct epd_queue *q, const struct epd_decision *d)
 			break;
 		if (queue_join(t, &in)) {
 			q->coalesced++;
+			if (in.jump && !in.upd.full)
+				queue_absorb(q, i);
 			return;
 		}
 	}
@@ -202,14 +238,25 @@ void epd_queue_push(struct epd_queue *q, const struct epd_decision *d)
 	q->coalesced++;
 }
 
-bool epd_queue_pop(struct epd_queue *q, bool engine_busy, struct epd_decision *out)
+bool epd_queue_pop(struct epd_queue *q, bool engine_busy, epd_busy_at_fn busy_at, const void *ctx,
+		   struct epd_decision *out)
 {
-	struct epd_decision *h = &q->q[q->head];
+	int i, j;
 
-	if (!q->n || (h->barrier && engine_busy))
-		return false;
-	*out = *h;
-	q->head = (q->head + 1) % EPD_QMAX;
-	q->n--;
-	return true;
+	for (i = 0; i < q->n; i++) {
+		struct epd_decision *t = queue_at(q, i);
+		bool wait = engine_busy && (t->barrier || (t->jump && (!busy_at || busy_at(ctx, &t->upd))));
+
+		wait |= i && !t->jump;
+		for (j = 0; !wait && j < i; j++)
+			wait = queue_meet(queue_at(q, j), t);
+		if (!wait) {
+			*out = *t;
+			queue_remove(q, i);
+			return true;
+		}
+		if (!t->jump || t->barrier)
+			return false;
+	}
+	return false;
 }

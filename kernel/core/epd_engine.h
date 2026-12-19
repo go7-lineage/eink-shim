@@ -45,5 +45,6 @@ void epd_row_scalar(const u8 *state, const u8 *owner, const u8 *const *cur, u32 
 int epd_engine_mode_frames(struct epd_engine *e, int mode, bool full);
 int epd_engine_frame_rate(const struct epd_engine *e);
 int epd_engine_level(const struct epd_engine *e, u32 x, u32 y);
+bool epd_engine_busy_at(const struct epd_engine *e, const struct epd_update *u);
 
 #endif

@@ -40,8 +40,11 @@ void epd_policy_init(struct epd_policy *p);
 void epd_policy_apply(struct epd_policy *p, const struct epd_request *in, struct epd_decision *out);
 void epd_policy_apply_next(const struct epd_decision *first, const struct epd_request *in, struct epd_decision *out);
 void epd_policy_apply_group(struct epd_policy *p, const struct epd_request *in, int n, struct epd_decision *out);
+typedef bool (*epd_busy_at_fn)(const void *ctx, const struct epd_update *u);
+
 void epd_queue_init(struct epd_queue *q);
 void epd_queue_push(struct epd_queue *q, const struct epd_decision *d);
-bool epd_queue_pop(struct epd_queue *q, bool engine_busy, struct epd_decision *out);
+bool epd_queue_pop(struct epd_queue *q, bool engine_busy, epd_busy_at_fn busy_at, const void *ctx,
+		   struct epd_decision *out);
 
 #endif

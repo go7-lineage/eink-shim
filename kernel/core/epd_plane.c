@@ -63,13 +63,18 @@ void epd_plane_push(struct epd_plane *pl, const struct epd_request *r, int n)
 	}
 }
 
+static bool plane_busy_at(const void *ctx, const struct epd_update *u)
+{
+	return epd_engine_busy_at(ctx, u);
+}
+
 bool epd_plane_pop(struct epd_plane *pl, struct epd_engine *e, u32 conv, struct epd_decision *d, int *ret)
 {
 	const struct epd_update *u = &d->upd;
 	const u8 *src = pl->grey;
 	u32 flags, ml = 0, mt = 0;
 
-	if (!epd_queue_pop(&pl->q, epd_engine_busy(e), d))
+	if (!epd_queue_pop(&pl->q, epd_engine_busy(e), plane_busy_at, e, d))
 		return false;
 	flags = d->flags | conv;
 	if (flags & EPD_DITHER_FLAGS) {

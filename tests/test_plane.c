@@ -53,6 +53,17 @@ static void push(struct plane_rig *r, u16 left, u16 top, u16 w, u16 h, int mode,
 	epd_plane_push(&r->pl, &q, 1);
 }
 
+static void push_jump(struct plane_rig *r, u16 left, u16 top, u16 w, u16 h, u8 grey)
+{
+	struct epd_request q = { .top = top, .left = left, .width = w, .height = h, .mode = 0xff, .no_clean = true,
+				 .jump = true };
+	u32 y;
+
+	for (y = top; y < (u32)top + h; y++)
+		memset(r->pl.in + y * W + left, grey, w);
+	epd_plane_push(&r->pl, &q, 1);
+}
+
 static int start(struct plane_rig *r, u32 conv)
 {
 	struct epd_decision d;
@@ -277,5 +288,29 @@ TEST(plane_ordered_dither_needs_no_warm_up)
 	for (y = 4; y < H; y++)
 		for (x = 24; x < 40; x++)
 			CHECK_EQ(epd_engine_level(r.e, x, y) >= 8, want[y * W + x] != 0);
+	plane_rig_free(&r);
+}
+
+TEST(plane_jump_starts_beside_a_running_update_and_waits_for_one_it_meets)
+{
+	struct plane_rig r;
+
+	plane_rig_init(&r);
+	push_jump(&r, 0, 0, 16, 2, 0xff);
+	CHECK_EQ(start(&r, 0), 1);
+	CHECK(epd_engine_busy(r.e));
+	push_jump(&r, 0, 0, 16, 2, 0x80);
+	push_jump(&r, 32, 4, 16, 2, 0xff);
+	CHECK_EQ(epd_engine_level(r.e, 40, 5), 0);
+	CHECK_EQ(start(&r, 0), 1);
+	CHECK_EQ(r.pl.q.n, 1);
+	CHECK_EQ(epd_engine_level(r.e, 40, 5), 15);
+	CHECK_EQ(epd_engine_level(r.e, 0, 0), 15);
+	CHECK(run(&r) > 0);
+	CHECK_EQ(epd_engine_level(r.e, 0, 0), 15);
+	CHECK_EQ(start(&r, 0), 1);
+	CHECK_EQ(r.pl.q.n, 0);
+	run(&r);
+	CHECK_EQ(epd_engine_level(r.e, 0, 0), 8);
 	plane_rig_free(&r);
 }

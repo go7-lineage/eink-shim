@@ -234,7 +234,7 @@ TEST(policy_group_barrier_is_only_on_the_first)
 	EXPECT(d[2], GC16, true, false);
 }
 
-TEST(policy_jump_waits_for_the_engine_with_all_its_strips)
+TEST(policy_jump_is_no_barrier_by_itself)
 {
 	struct epd_request r[2] = {
 		{ .width = 8, .height = 2, .mode = AUTO, .marker = 1, .no_clean = true, .jump = true },
@@ -247,13 +247,30 @@ TEST(policy_jump_waits_for_the_engine_with_all_its_strips)
 	apply(&p, AUTO, 0, 0);
 	memset(d, 0xee, sizeof(d));
 	epd_policy_apply_group(&p, r, 2, d);
-	EXPECT(d[0], GC16, false, true);
+	EXPECT(d[0], GC16, false, false);
 	EXPECT(d[1], GC16, false, false);
 	CHECK(d[0].jump);
 	CHECK(d[1].jump);
 	plain = apply(&p, AUTO, 0, 0);
 	EXPECT(plain, GC16, false, false);
 	CHECK(!plain.jump);
+}
+
+TEST(policy_jump_after_a2_keeps_the_barrier_on_its_first_strip)
+{
+	struct epd_request r[2] = {
+		{ .width = 8, .height = 2, .mode = AUTO, .marker = 1, .no_clean = true, .jump = true },
+		{ .top = 10, .width = 8, .height = 2, .mode = AUTO, .marker = 1, .no_clean = true, .jump = true },
+	};
+	struct epd_decision d[2];
+	struct epd_policy p;
+
+	epd_policy_init(&p);
+	apply(&p, A2, 0, 0);
+	epd_policy_apply_group(&p, r, 2, d);
+	CHECK(d[0].barrier);
+	CHECK(!d[1].barrier);
+	CHECK(d[0].jump);
 }
 
 static struct epd_decision dec(u16 left, u16 top, u16 w, u16 h, int mode, bool full, u32 marker)
@@ -271,18 +288,18 @@ TEST(queue_is_fifo)
 	u32 i;
 
 	epd_queue_init(&q);
-	CHECK(!epd_queue_pop(&q, false, &out));
+	CHECK(!epd_queue_pop(&q, false, NULL, NULL, &out));
 	for (i = 0; i < 40; i++) {
 		d = dec(0, 0, 8, 8, GC16, false, i);
 		epd_queue_push(&q, &d);
 		d = dec(0, 0, 8, 8, REGAL, false, 100 + i);
 		epd_queue_push(&q, &d);
-		CHECK(epd_queue_pop(&q, true, &out));
+		CHECK(epd_queue_pop(&q, true, NULL, NULL, &out));
 		CHECK_EQ(out.upd.marker, i);
-		CHECK(epd_queue_pop(&q, true, &out));
+		CHECK(epd_queue_pop(&q, true, NULL, NULL, &out));
 		CHECK_EQ(out.upd.marker, 100 + i);
 	}
-	CHECK(!epd_queue_pop(&q, false, &out));
+	CHECK(!epd_queue_pop(&q, false, NULL, NULL, &out));
 	CHECK_EQ(q.coalesced, 0);
 }
 
@@ -296,11 +313,11 @@ TEST(queue_barrier_waits_for_the_engine)
 	epd_queue_push(&q, &d);
 	d = dec(0, 0, 8, 8, REGAL, false, 2);
 	epd_queue_push(&q, &d);
-	CHECK(!epd_queue_pop(&q, true, &out));
+	CHECK(!epd_queue_pop(&q, true, NULL, NULL, &out));
 	CHECK_EQ(q.n, 2);
-	CHECK(epd_queue_pop(&q, false, &out));
+	CHECK(epd_queue_pop(&q, false, NULL, NULL, &out));
 	CHECK_EQ(out.upd.marker, 1);
-	CHECK(epd_queue_pop(&q, true, &out));
+	CHECK(epd_queue_pop(&q, true, NULL, NULL, &out));
 	CHECK_EQ(out.upd.marker, 2);
 }
 
@@ -316,7 +333,7 @@ TEST(queue_keeps_overlapping_updates_apart)
 	epd_queue_push(&q, &d);
 	CHECK_EQ(q.n, 2);
 	CHECK_EQ(q.coalesced, 0);
-	CHECK(epd_queue_pop(&q, false, &out));
+	CHECK(epd_queue_pop(&q, false, NULL, NULL, &out));
 	CHECK_EQ(out.upd.left, 10);
 	CHECK_EQ(out.upd.top, 10);
 	CHECK_EQ(out.upd.width, 20);
@@ -342,11 +359,11 @@ TEST(queue_absorbs_an_update_inside_a_queued_one)
 	epd_queue_push(&q, &d);
 	CHECK_EQ(q.n, 2);
 	CHECK_EQ(q.coalesced, 2);
-	CHECK(epd_queue_pop(&q, false, &out));
+	CHECK(epd_queue_pop(&q, false, NULL, NULL, &out));
 	CHECK_EQ(out.upd.left, 10);
 	CHECK_EQ(out.upd.width, 20);
 	CHECK_EQ(out.upd.marker, 3);
-	CHECK(epd_queue_pop(&q, false, &out));
+	CHECK(epd_queue_pop(&q, false, NULL, NULL, &out));
 	CHECK_EQ(out.upd.left, 36);
 	CHECK_EQ(out.upd.top, 36);
 	CHECK_EQ(out.upd.width, 12);
@@ -369,7 +386,7 @@ TEST(queue_joins_updates_that_tile)
 		d = dec(at[i][0], at[i][1], at[i][2], at[i][3], A2, true, 2);
 		epd_queue_push(&q, &d);
 		CHECK_EQ(q.n, 1);
-		CHECK(epd_queue_pop(&q, false, &out));
+		CHECK(epd_queue_pop(&q, false, NULL, NULL, &out));
 		CHECK_EQ(out.upd.left, want[i][0]);
 		CHECK_EQ(out.upd.top, want[i][1]);
 		CHECK_EQ(out.upd.width, want[i][2]);
@@ -426,12 +443,12 @@ TEST(queue_grey_update_replaces_queued_fast_updates_it_covers)
 	epd_queue_push(&q, &d);
 	CHECK_EQ(q.n, 3);
 	CHECK_EQ(q.coalesced, 2);
-	CHECK(epd_queue_pop(&q, true, &out));
+	CHECK(epd_queue_pop(&q, true, NULL, NULL, &out));
 	CHECK_EQ(out.upd.marker, 1);
-	CHECK(!epd_queue_pop(&q, true, &out));
-	CHECK(epd_queue_pop(&q, false, &out));
+	CHECK(!epd_queue_pop(&q, true, NULL, NULL, &out));
+	CHECK(epd_queue_pop(&q, false, NULL, NULL, &out));
 	CHECK_EQ(out.upd.marker, 3);
-	CHECK(epd_queue_pop(&q, true, &out));
+	CHECK(epd_queue_pop(&q, true, NULL, NULL, &out));
 	CHECK_EQ(out.upd.marker, 5);
 }
 
@@ -447,8 +464,8 @@ TEST(queue_grey_update_takes_over_the_barrier_of_the_last_one_it_replaces)
 	d = dec(0, 0, 40, 40, 5, true, 3);
 	epd_queue_push(&q, &d);
 	CHECK_EQ(q.n, 1);
-	CHECK(!epd_queue_pop(&q, true, &out));
-	CHECK(epd_queue_pop(&q, false, &out));
+	CHECK(!epd_queue_pop(&q, true, NULL, NULL, &out));
+	CHECK(epd_queue_pop(&q, false, NULL, NULL, &out));
 	CHECK_EQ(out.upd.marker, 3);
 
 	d = dec(10, 10, 20, 20, A2, true, 4);
@@ -457,8 +474,8 @@ TEST(queue_grey_update_takes_over_the_barrier_of_the_last_one_it_replaces)
 	d = dec(10, 10, 20, 20, GC16, false, 5);
 	epd_queue_push(&q, &d);
 	CHECK_EQ(q.n, 1);
-	CHECK(!epd_queue_pop(&q, true, &out));
-	CHECK(epd_queue_pop(&q, false, &out));
+	CHECK(!epd_queue_pop(&q, true, NULL, NULL, &out));
+	CHECK(epd_queue_pop(&q, false, NULL, NULL, &out));
 	CHECK_EQ(out.upd.marker, 5);
 	CHECK_EQ(out.upd.full, false);
 }
@@ -501,11 +518,11 @@ TEST(queue_overflow_folds_into_the_tail)
 	CHECK_EQ(q.n, EPD_QMAX);
 	CHECK_EQ(q.coalesced, 1);
 	for (i = 0; i < EPD_QMAX - 1; i++) {
-		CHECK(epd_queue_pop(&q, false, &out));
+		CHECK(epd_queue_pop(&q, false, NULL, NULL, &out));
 		CHECK_EQ(out.upd.marker, i);
 	}
-	CHECK(!epd_queue_pop(&q, true, &out));
-	CHECK(epd_queue_pop(&q, false, &out));
+	CHECK(!epd_queue_pop(&q, true, NULL, NULL, &out));
+	CHECK(epd_queue_pop(&q, false, NULL, NULL, &out));
 	CHECK_EQ(out.upd.left, 150);
 	CHECK_EQ(out.upd.top, 0);
 	CHECK_EQ(out.upd.width, 360);
@@ -514,7 +531,7 @@ TEST(queue_overflow_folds_into_the_tail)
 	CHECK_EQ(out.upd.full, true);
 	CHECK_EQ(out.upd.marker, 99);
 	CHECK_EQ(out.flags, 8);
-	CHECK(!epd_queue_pop(&q, false, &out));
+	CHECK(!epd_queue_pop(&q, false, NULL, NULL, &out));
 }
 
 TEST(queue_does_not_merge_rectangles_that_only_touch)
@@ -543,7 +560,7 @@ static struct epd_decision jump(u16 left, u16 top, u16 w, u16 h, int mode, bool 
 	return d;
 }
 
-TEST(queue_partial_jumps_wait_as_one_box)
+TEST(queue_partial_jumps_that_meet_wait_as_one_box)
 {
 	struct epd_queue q;
 	struct epd_decision d, out;
@@ -551,22 +568,277 @@ TEST(queue_partial_jumps_wait_as_one_box)
 	epd_queue_init(&q);
 	d = jump(0, 0, 8, 8, GC16, false, 1, true);
 	epd_queue_push(&q, &d);
-	d = jump(16, 20, 8, 4, GC16, false, 2, false);
+	d = jump(4, 4, 8, 8, GC16, false, 2, false);
 	epd_queue_push(&q, &d);
-	d = jump(4, 30, 8, 2, GC16, false, 3, true);
+	d = jump(8, 6, 16, 4, GC16, false, 3, true);
 	epd_queue_push(&q, &d);
 	CHECK_EQ(q.n, 1);
 	CHECK_EQ(q.coalesced, 2);
-	CHECK(!epd_queue_pop(&q, true, &out));
-	CHECK(epd_queue_pop(&q, false, &out));
+	CHECK(!epd_queue_pop(&q, true, NULL, NULL, &out));
+	CHECK(epd_queue_pop(&q, false, NULL, NULL, &out));
 	CHECK_EQ(out.upd.left, 0);
 	CHECK_EQ(out.upd.top, 0);
 	CHECK_EQ(out.upd.width, 24);
-	CHECK_EQ(out.upd.height, 32);
+	CHECK_EQ(out.upd.height, 12);
 	CHECK_EQ(out.upd.marker, 3);
 	CHECK(out.jump);
 	CHECK(out.barrier);
-	CHECK(!epd_queue_pop(&q, false, &out));
+	CHECK(!epd_queue_pop(&q, false, NULL, NULL, &out));
+}
+
+TEST(queue_partial_jumps_apart_stay_apart)
+{
+	struct epd_queue q;
+	struct epd_decision d;
+
+	epd_queue_init(&q);
+	d = jump(0, 0, 8, 8, GC16, false, 1, false);
+	epd_queue_push(&q, &d);
+	d = jump(16, 20, 8, 4, GC16, false, 2, false);
+	epd_queue_push(&q, &d);
+	CHECK_EQ(q.n, 2);
+	CHECK_EQ(q.coalesced, 0);
+}
+
+TEST(queue_partial_jumps_that_come_to_meet_merge)
+{
+	struct epd_queue q;
+	struct epd_decision d, out;
+
+	epd_queue_init(&q);
+	d = jump(0, 0, 8, 8, GC16, false, 1, false);
+	epd_queue_push(&q, &d);
+	d = jump(0, 20, 8, 8, GC16, false, 2, false);
+	epd_queue_push(&q, &d);
+	d = dec(40, 0, 8, 8, GC16, true, 3);
+	epd_queue_push(&q, &d);
+	d = jump(0, 30, 8, 8, GC16, false, 4, false);
+	epd_queue_push(&q, &d);
+	CHECK_EQ(q.n, 4);
+	d = jump(0, 6, 8, 30, GC16, false, 5, true);
+	epd_queue_push(&q, &d);
+	CHECK_EQ(q.n, 2);
+	CHECK(epd_queue_pop(&q, false, NULL, NULL, &out));
+	CHECK_EQ(out.upd.top, 0);
+	CHECK_EQ(out.upd.height, 38);
+	CHECK_EQ(out.upd.marker, 5);
+	CHECK(out.barrier);
+	CHECK(epd_queue_pop(&q, false, NULL, NULL, &out));
+	CHECK_EQ(out.upd.marker, 3);
+}
+
+TEST(queue_merges_jumps_a_merge_makes_meet)
+{
+	struct epd_queue q;
+	struct epd_decision d, out;
+
+	epd_queue_init(&q);
+	d = jump(24, 0, 6, 12, GC16, false, 1, false);
+	epd_queue_push(&q, &d);
+	d = jump(4, 18, 26, 6, GC16, false, 2, false);
+	epd_queue_push(&q, &d);
+	d = jump(0, 10, 8, 6, GC16, false, 3, false);
+	epd_queue_push(&q, &d);
+	CHECK_EQ(q.n, 3);
+	d = jump(0, 14, 8, 6, GC16, false, 4, false);
+	epd_queue_push(&q, &d);
+	CHECK_EQ(q.n, 1);
+	CHECK(epd_queue_pop(&q, false, NULL, NULL, &out));
+	CHECK_EQ(out.upd.left, 0);
+	CHECK_EQ(out.upd.top, 0);
+	CHECK_EQ(out.upd.width, 30);
+	CHECK_EQ(out.upd.height, 24);
+	CHECK_EQ(out.upd.marker, 4);
+	CHECK(!out.barrier);
+}
+
+TEST(queue_join_after_a_pop_keeps_the_entry)
+{
+	struct epd_queue q;
+	struct epd_decision d, out;
+
+	epd_queue_init(&q);
+	d = jump(0, 0, 8, 8, GC16, false, 1, false);
+	epd_queue_push(&q, &d);
+	d = jump(0, 40, 8, 8, GC16, false, 2, false);
+	epd_queue_push(&q, &d);
+	CHECK(epd_queue_pop(&q, false, NULL, NULL, &out));
+	CHECK_EQ(out.upd.marker, 1);
+	d = jump(4, 44, 8, 8, GC16, false, 3, false);
+	epd_queue_push(&q, &d);
+	CHECK_EQ(q.n, 1);
+	CHECK(epd_queue_pop(&q, false, NULL, NULL, &out));
+	CHECK_EQ(out.upd.marker, 3);
+	CHECK(!epd_queue_pop(&q, false, NULL, NULL, &out));
+}
+
+TEST(queue_plain_updates_never_merge_by_meeting)
+{
+	struct epd_queue q;
+	struct epd_decision d;
+
+	epd_queue_init(&q);
+	d = dec(0, 0, 8, 8, GC16, false, 1);
+	epd_queue_push(&q, &d);
+	d = dec(4, 4, 8, 8, GC16, false, 2);
+	epd_queue_push(&q, &d);
+	CHECK_EQ(q.n, 2);
+	d = dec(0, 8, 8, 4, GC16, false, 3);
+	epd_queue_push(&q, &d);
+	CHECK_EQ(q.n, 2);
+	CHECK_EQ(q.coalesced, 1);
+}
+
+struct busy_rects {
+	int n;
+	struct epd_update r[4];
+};
+
+static bool busy_at(const void *ctx, const struct epd_update *u)
+{
+	const struct busy_rects *b = ctx;
+	int i;
+
+	for (i = 0; i < b->n; i++) {
+		const struct epd_update *r = &b->r[i];
+
+		if (r->left < u->left + u->width && u->left < r->left + r->width && r->top < u->top + u->height &&
+		    u->top < r->top + r->height)
+			return true;
+	}
+	return false;
+}
+
+static struct epd_update area(u16 left, u16 top, u16 w, u16 h)
+{
+	struct epd_update u = { .top = top, .left = left, .width = w, .height = h };
+
+	return u;
+}
+
+TEST(queue_jump_waits_only_where_the_engine_draws)
+{
+	struct busy_rects b = { 1, { area(0, 0, 8, 8) } };
+	struct epd_queue q;
+	struct epd_decision d, out;
+
+	epd_queue_init(&q);
+	d = jump(4, 4, 8, 8, GC16, false, 1, false);
+	epd_queue_push(&q, &d);
+	CHECK(!epd_queue_pop(&q, true, busy_at, &b, &out));
+	b.r[0] = area(12, 0, 8, 8);
+	CHECK(epd_queue_pop(&q, true, busy_at, &b, &out));
+	CHECK_EQ(out.upd.marker, 1);
+
+	d = jump(0, 40, 8, 8, GC16, false, 2, true);
+	epd_queue_push(&q, &d);
+	CHECK(!epd_queue_pop(&q, true, busy_at, &b, &out));
+	CHECK(epd_queue_pop(&q, false, busy_at, &b, &out));
+	CHECK_EQ(out.upd.marker, 2);
+}
+
+TEST(queue_free_jump_passes_waiting_jumps_it_does_not_meet)
+{
+	struct busy_rects b = { 2, { area(0, 0, 8, 8), area(0, 80, 8, 8) } };
+	struct epd_queue q;
+	struct epd_decision d, out;
+	u32 i;
+
+	epd_queue_init(&q);
+	for (i = 0; i < 4; i++) {
+		d = jump(0, (u16)(40 * i), 8, 8, GC16, false, i, false);
+		epd_queue_push(&q, &d);
+	}
+	CHECK_EQ(q.n, 4);
+	CHECK(epd_queue_pop(&q, true, busy_at, &b, &out));
+	CHECK_EQ(out.upd.marker, 1);
+	CHECK(epd_queue_pop(&q, true, busy_at, &b, &out));
+	CHECK_EQ(out.upd.marker, 3);
+	CHECK(!epd_queue_pop(&q, true, busy_at, &b, &out));
+	CHECK_EQ(q.n, 2);
+	CHECK(epd_queue_pop(&q, false, busy_at, &b, &out));
+	CHECK_EQ(out.upd.marker, 0);
+	CHECK(epd_queue_pop(&q, false, busy_at, &b, &out));
+	CHECK_EQ(out.upd.marker, 2);
+	CHECK(!epd_queue_pop(&q, false, busy_at, &b, &out));
+}
+
+TEST(queue_jump_passes_one_it_only_touches)
+{
+	static const u16 at[4][4] = {
+		{ 0, 0, 4, 8 }, { 0, 8, 4, 0 }, { 0, 0, 8, 4 }, { 8, 0, 0, 4 },
+	};
+	struct epd_queue q;
+	struct epd_decision d, out;
+	size_t i;
+
+	for (i = 0; i < ARRAY_LEN(at); i++) {
+		struct busy_rects b = { 1, { area(at[i][0], at[i][1], 8, 8) } };
+
+		epd_queue_init(&q);
+		d = jump(at[i][0], at[i][1], 8, 8, GC16, false, 1, false);
+		epd_queue_push(&q, &d);
+		d = jump(at[i][2], at[i][3], 8, 8, GC16, false, 2, false);
+		epd_queue_push(&q, &d);
+		CHECK_EQ(q.n, 2);
+		CHECK(epd_queue_pop(&q, true, busy_at, &b, &out));
+		CHECK_EQ(out.upd.marker, 2);
+	}
+}
+
+TEST(queue_jump_does_not_pass_a_waiting_update_it_meets)
+{
+	struct busy_rects b = { 1, { area(0, 0, 2, 2) } };
+	struct epd_queue q;
+	struct epd_decision d, out;
+
+	epd_queue_init(&q);
+	d = jump(0, 0, 8, 8, GC16, false, 1, false);
+	epd_queue_push(&q, &d);
+	d = jump(4, 4, 8, 8, GC16, true, 2, false);
+	epd_queue_push(&q, &d);
+	CHECK_EQ(q.n, 2);
+	CHECK(!epd_queue_pop(&q, true, busy_at, &b, &out));
+	b.n = 0;
+	CHECK(epd_queue_pop(&q, true, busy_at, &b, &out));
+	CHECK_EQ(out.upd.marker, 1);
+	CHECK(epd_queue_pop(&q, true, busy_at, &b, &out));
+	CHECK_EQ(out.upd.marker, 2);
+}
+
+TEST(queue_only_jumps_pass_and_none_passes_a_barrier)
+{
+	struct busy_rects b = { 1, { area(0, 0, 8, 8) } };
+	struct epd_queue q;
+	struct epd_decision d, out;
+
+	epd_queue_init(&q);
+	d = jump(0, 0, 8, 8, GC16, false, 1, false);
+	epd_queue_push(&q, &d);
+	d = dec(0, 40, 8, 8, GC16, false, 2);
+	epd_queue_push(&q, &d);
+	d = jump(0, 80, 8, 8, GC16, false, 5, false);
+	epd_queue_push(&q, &d);
+	CHECK_EQ(q.n, 3);
+	CHECK(!epd_queue_pop(&q, true, busy_at, &b, &out));
+
+	epd_queue_init(&q);
+	d = jump(100, 0, 8, 8, GC16, false, 6, true);
+	epd_queue_push(&q, &d);
+	d = jump(0, 80, 8, 8, GC16, false, 7, false);
+	epd_queue_push(&q, &d);
+	CHECK_EQ(q.n, 2);
+	CHECK(!epd_queue_pop(&q, true, busy_at, &b, &out));
+
+	epd_queue_init(&q);
+	d = dec(0, 0, 8, 8, GC16, false, 3);
+	d.barrier = true;
+	epd_queue_push(&q, &d);
+	d = jump(0, 40, 8, 8, REGAL, false, 4, false);
+	epd_queue_push(&q, &d);
+	CHECK(!epd_queue_pop(&q, true, busy_at, &b, &out));
+	CHECK(epd_queue_pop(&q, false, busy_at, &b, &out));
+	CHECK_EQ(out.upd.marker, 3);
 }
 
 TEST(queue_jump_joins_only_partial_jumps_of_its_kind_at_the_tail)
