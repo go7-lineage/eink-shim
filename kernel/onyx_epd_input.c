@@ -30,7 +30,11 @@ MODULE_PARM_DESC(a2_repeat, "finish A2 updates with stock's three further passes
 
 static bool aa_all;
 module_param(aa_all, bool, 0644);
-MODULE_PARM_DESC(aa_all, "Regal: pulse every white pixel next to a dark one, as stock, not only next to changing ones");
+MODULE_PARM_DESC(aa_all, "Regal: pulse every white pixel next to a pixel that is dark before the update, more than stock");
+
+static bool regal_edges = true;
+module_param(regal_edges, bool, 0644);
+MODULE_PARM_DESC(regal_edges, "Regal: pulse a white pixel when it becomes or stops being the edge of a dark one, as stock, also just outside the update; 0 = only next to dark pixels that change");
 
 static bool night_edges = true;
 module_param(night_edges, bool, 0644);
@@ -178,6 +182,7 @@ void epd_start(struct onyx_epd *p)
 	int ret;
 
 	epd_engine_set_aa_all(p->eng, READ_ONCE(aa_all));
+	epd_engine_set_regal_edges(p->eng, READ_ONCE(regal_edges));
 	epd_engine_set_night_edges(p->eng, READ_ONCE(night_edges));
 	epd_engine_set_gu_aa(p->eng, READ_ONCE(gu_aa));
 	epd_engine_set_defer_a2(p->eng, READ_ONCE(defer_a2));

@@ -317,6 +317,7 @@ pattern black 4
 echo 1 > /sys/module/onyx_epd/parameters/a2_repeat || fail "a2_repeat 1"
 pattern white 4
 [ "$(cat /sys/module/onyx_epd/parameters/night_edges)" = Y ] || fail "night_edges default: $(cat /sys/module/onyx_epd/parameters/night_edges)"
+[ "$(cat /sys/module/onyx_epd/parameters/regal_edges)" = Y ] || fail "regal_edges default: $(cat /sys/module/onyx_epd/parameters/regal_edges)"
 for q in aa_all settle_full fast_dither settle_regal burst_a2; do
 	[ "$(cat /sys/module/onyx_epd/parameters/$q)" = N ] || fail "$q default: $(cat /sys/module/onyx_epd/parameters/$q)"
 	echo 1 > /sys/module/onyx_epd/parameters/$q || fail "$q 1"
@@ -324,6 +325,9 @@ done
 pattern checker 5
 pattern stripes 5
 echo 0 > /sys/module/onyx_epd/parameters/aa_all || fail "aa_all 0"
+echo 0 > /sys/module/onyx_epd/parameters/regal_edges || fail "regal_edges 0"
+pattern checker 5
+echo 1 > /sys/module/onyx_epd/parameters/regal_edges || fail "regal_edges 1"
 pattern diagonal 5
 pattern white 5
 log "pacing and repeat: $(fake)"

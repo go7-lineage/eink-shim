@@ -216,6 +216,22 @@ void epd_regal_aa_mark(const u8 *levels, size_t stride, u32 w, u32 h, u8 *mark)
 	}
 }
 
+/*
+ * Stock's Regal edges: a pixel white before and after whose 3 x 3 neighbours have a dark pixel before or after,
+ * but not both times. bits (epd_edge_bits) has a border of one pixel all round.
+ */
+void epd_regal_edge_mark(const u8 *bits, size_t stride, u32 w, u32 h, u8 *mark)
+{
+	u32 x, y;
+
+	for (y = 0; y < h; y++, bits += stride, mark += w) {
+		const u8 *a = bits - stride - 1, *b = bits - 1, *c = bits + stride - 1;
+
+		for (x = 0; x < w; x++)
+			mark[x] = epd_edge_mark_px(a, b, c, x);
+	}
+}
+
 bool epd_quantize_update(u8 *grey, size_t stride, u32 left, u32 top, u32 w, u32 h, u32 flags, int *err)
 {
 	EPD_SIMD_STATE;

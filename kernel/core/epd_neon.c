@@ -2,6 +2,7 @@
 /*
  * NEON kernels
  */
+#include "epd_convert.h"
 #include "epd_engine.h"
 #include "epd_neon.h"
 #include "epd_row.h"
@@ -563,5 +564,42 @@ void epd_regal_aa_mark_neon(const u8 *levels, size_t stride, u32 w, u32 h, u8 *m
 			cur = next;
 		}
 #undef AA_DARK
+	}
+}
+
+u32 epd_edge_bits_row_neon(const u8 *state, const u8 *target, u8 *bits, u32 n)
+{
+	const uint8x16_t k15 = vdupq_n_u8(15);
+	u32 x;
+
+	for (x = 0; x + 16 <= n; x += 16) {
+		const uint8x16_t before = vceqq_u8(vshrq_n_u8(vld1q_u8(state + x), 4), k15);
+		const uint8x16_t after = vceqq_u8(vld1q_u8(target + x), k15);
+		const uint8x16_t dark = vorrq_u8(vbicq_u8(vdupq_n_u8(EPD_EDGE_BEFORE), before),
+						 vbicq_u8(vdupq_n_u8(EPD_EDGE_AFTER), after));
+
+		vst1q_u8(bits + x, vorrq_u8(dark, vandq_u8(vandq_u8(before, after), vdupq_n_u8(EPD_EDGE_WHITE))));
+	}
+	return x;
+}
+
+void epd_regal_edge_mark_neon(const u8 *bits, size_t stride, u32 w, u32 h, u8 *mark)
+{
+	const uint8x16_t one = vdupq_n_u8(1);
+	u32 x, y;
+
+	for (y = 0; y < h; y++, bits += stride, mark += w) {
+		const u8 *a = bits - stride - 1, *b = bits - 1, *c = bits + stride - 1;
+
+		for (x = 0; x + 16 <= w; x += 16) {
+			uint8x16_t d = vorrq_u8(vorrq_u8(vld1q_u8(a + x), vld1q_u8(a + x + 1)), vld1q_u8(a + x + 2));
+
+			d = vorrq_u8(d, vorrq_u8(vld1q_u8(b + x), vld1q_u8(b + x + 2)));
+			d = vorrq_u8(d, vorrq_u8(vorrq_u8(vld1q_u8(c + x), vld1q_u8(c + x + 1)), vld1q_u8(c + x + 2)));
+			d = vandq_u8(veorq_u8(d, vshrq_n_u8(d, 1)), vshrq_n_u8(vld1q_u8(b + x + 1), 2));
+			vst1q_u8(mark + x, vandq_u8(d, one));
+		}
+		for (; x < w; x++)
+			mark[x] = epd_edge_mark_px(a, b, c, x);
 	}
 }

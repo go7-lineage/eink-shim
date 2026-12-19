@@ -346,6 +346,64 @@ TEST(convert_regal_aa_mark_knows_pixels_that_are_neither)
 	CHECK_EQ(got[1], 1);
 }
 
+TEST(convert_edge_bits_say_dark_before_dark_after_or_white)
+{
+	CHECK_EQ(epd_edge_bits(15, 15), EPD_EDGE_WHITE);
+	CHECK_EQ(epd_edge_bits(0, 15), EPD_EDGE_BEFORE);
+	CHECK_EQ(epd_edge_bits(15, 14), EPD_EDGE_AFTER);
+	CHECK_EQ(epd_edge_bits(3, 7), EPD_EDGE_BEFORE | EPD_EDGE_AFTER);
+}
+
+/* the rule spelt out: white before and after, a dark neighbour before or after but not both times */
+static u8 edge_reference(const u8 *before, const u8 *after, size_t stride, u32 x, u32 y)
+{
+	bool had = false, has = false;
+	int dx, dy;
+
+	if (before[y * stride + x] != 15 || after[y * stride + x] != 15)
+		return 0;
+	for (dy = -1; dy <= 1; dy++)
+		for (dx = -1; dx <= 1; dx++) {
+			size_t q = (size_t)((int)y + dy) * stride + (size_t)((int)x + dx);
+
+			had |= before[q] != 15;
+			has |= after[q] != 15;
+		}
+	return had != has;
+}
+
+TEST(convert_regal_edge_mark_pulses_edges_that_come_and_go)
+{
+	static const struct size edge_sizes[] = { { 1, 1 }, { 1, 5 }, { 5, 1 }, { 15, 2 }, { 16, 3 }, { 17, 4 }, { 40, 6 } };
+	static u8 before[8 * 42], after[8 * 42], bits[8 * 42], got[6 * 40 + 1], want[6 * 40];
+	unsigned int seed = 77;
+	size_t i, k;
+	u32 x, y;
+
+	for (i = 0; i < ARRAY_LEN(edge_sizes); i++) {
+		u32 w = edge_sizes[i].w, h = edge_sizes[i].h, bw = w + 2;
+
+		for (k = 0; k < (size_t)bw * (h + 2); k++) {
+			before[k] = test_rand(&seed) % 5 ? 15 : (u8)(test_rand(&seed) % 15);
+			after[k] = test_rand(&seed) % 3 ? before[k] : test_rand(&seed) % 2 ? 15 : (u8)(test_rand(&seed) % 15);
+			bits[k] = epd_edge_bits(before[k], after[k]);
+		}
+		for (y = 0; y < h; y++)
+			for (x = 0; x < w; x++)
+				want[y * w + x] = edge_reference(before, after, bw, x + 1, y + 1);
+		memset(got, 0xee, sizeof(got));
+		epd_regal_edge_mark(bits + bw + 1, bw, w, h, got);
+		CHECK_MEM(got, want, (size_t)w * h);
+		CHECK_EQ(got[(size_t)w * h], 0xee);
+#ifdef EPD_NEON
+		memset(got, 0xee, sizeof(got));
+		epd_regal_edge_mark_neon(bits + bw + 1, bw, w, h, got);
+		CHECK_MEM(got, want, (size_t)w * h);
+		CHECK_EQ(got[(size_t)w * h], 0xee);
+#endif
+	}
+}
+
 TEST(convert_update_stays_inside_the_rectangle)
 {
 	static u8 rgba[10 * 16 * 4], grey[10 * 16];
@@ -807,6 +865,27 @@ TEST(neon_regal_marking_rows_match_the_engine_rules)
 		for (i = 0; i < n; i++)
 			a[i] |= st[i];
 		epd_or_row_neon(b, st, n);
+		CHECK_MEM(b, a, KN);
+	}
+}
+
+TEST(neon_edge_bits_row_matches_scalar)
+{
+	static u8 st[KN], tg[KN], a[KN], b[KN];
+	unsigned int seed = 12;
+	u32 i, k, n;
+
+	for (k = 0; k < 100; k++) {
+		rand_bytes(st, KN, &seed);
+		for (i = 0; i < KN; i++)
+			tg[i] = (u8)(test_rand(&seed) % 2 ? st[i] >> 4 : test_rand(&seed) % 3 ? 15 : test_rand(&seed) % 16);
+		n = test_rand(&seed) % (KN + 1);
+		memset(a, 0x5a, KN);
+		memset(b, 0x5a, KN);
+		for (i = 0; i < n; i++)
+			a[i] = epd_edge_bits(st[i] >> 4, tg[i]);
+		for (i = epd_edge_bits_row_neon(st, tg, b, n); i < n; i++)
+			b[i] = a[i];
 		CHECK_MEM(b, a, KN);
 	}
 }

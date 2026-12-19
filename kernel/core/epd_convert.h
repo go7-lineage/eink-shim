@@ -17,6 +17,26 @@ void epd_dither_y1(u8 *buf, u32 w, u32 h, size_t stride, int *err, int pix_level
 int epd_dither(u8 *buf, u32 w, u32 h, size_t stride, u32 flags, int *err);
 void epd_dither_y1_mask(u8 *buf, u32 w, u32 h, size_t stride, u32 x0, u32 y0, u32 kind);
 void epd_regal_aa_mark(const u8 *levels, size_t stride, u32 w, u32 h, u8 *mark);
+
+/* a pixel for epd_regal_edge_mark: dark before, dark after, white both times */
+#define EPD_EDGE_BEFORE	1
+#define EPD_EDGE_AFTER	2
+#define EPD_EDGE_WHITE	4
+
+static inline u8 epd_edge_bits(u8 before, u8 after)
+{
+	return (u8)((before != 15 ? EPD_EDGE_BEFORE : 0) | (after != 15 ? EPD_EDGE_AFTER : 0) |
+		    (before == 15 && after == 15 ? EPD_EDGE_WHITE : 0));
+}
+
+static inline u8 epd_edge_mark_px(const u8 *a, const u8 *b, const u8 *c, u32 x)
+{
+	u8 d = (u8)(a[x] | a[x + 1] | a[x + 2] | b[x] | b[x + 2] | c[x] | c[x + 1] | c[x + 2]);
+
+	return (u8)((b[x + 1] >> 2) & (d ^ d >> 1) & 1);
+}
+
+void epd_regal_edge_mark(const u8 *bits, size_t stride, u32 w, u32 h, u8 *mark);
 bool epd_quantize_update(u8 *grey, size_t stride, u32 left, u32 top, u32 w, u32 h, u32 flags, int *err);
 void epd_convert_update(const u8 *rgba, size_t rgba_stride, u8 *grey, size_t grey_stride, u32 left,
 			u32 top, u32 w, u32 h, bool bgr, const u8 *gamma);

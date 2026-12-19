@@ -54,6 +54,7 @@ struct epd_engine {
 	u8 *want;		/* a row of pixels older requests wait for */
 	u8 *halo_src;		/* a row of pixels turning white, 32 spare bytes on each side */
 	bool aa_all;
+	bool regal_edges;
 	bool night_edges;
 	bool gu_aa;
 	bool defer_a2;
@@ -436,6 +437,107 @@ static bool has_edges(const struct epd_engine *e, int mode)
 	return epd_mode_is_regal(mode) && (epd_mode_edge_level(mode) == 15 || e->night_edges);
 }
 
+static bool enter_leave(const struct epd_engine *e, int mode)
+{
+	return e->regal_edges && !e->aa_all && epd_mode_is_regal(mode) && epd_mode_edge_level(mode) == 15;
+}
+
+/* a pixel more on each side, within the screen; grey8 holds the frame there too (the plane does) */
+static void grow(const struct epd_engine *e, struct epd_update *u)
+{
+	u32 x0 = u->left ? u->left - 1u : 0, y0 = u->top ? u->top - 1u : 0;
+	u32 x1 = (u32)u->left + u->width, y1 = (u32)u->top + u->height;
+
+	x1 = x1 < e->w ? x1 + 1 : x1;
+	y1 = y1 < e->h ? y1 + 1 : y1;
+	u->left = (u16)x0;
+	u->top = (u16)y0;
+	u->width = (u16)(x1 - x0);
+	u->height = (u16)(y1 - y0);
+}
+
+/* the pixel of the border grow() added at x, y takes part only for a pulse or a change */
+static void border_px(const struct epd_engine *e, struct epd_req *r, u32 x, u32 y)
+{
+	const struct epd_update *u = &r->upd;
+	size_t i = (size_t)y * u->width + x;
+
+	if (!(r->mask[i] & MASK_EDGE) && r->target[i] == e->state[(size_t)(u->top + y) * e->w + u->left + x] >> 4)
+		r->mask[i] = 0;
+}
+
+/*
+ * Stock's Regal edges (onyx_do_aa_processing_v2 marks white targets next to dark ones and keeps the mark per
+ * pixel): a pixel white before and after is pulsed when it gets its first dark neighbour or loses its last.
+ * Neighbours outside the request count at their current level. in is the request before grow().
+ */
+static void regal_edge_mark(struct epd_engine *e, struct epd_req *r, const struct epd_update *in)
+{
+	EPD_SIMD_STATE;
+	const struct epd_update *u = &r->upd;
+	u32 bw = u->width + 2u, ix0 = in->left - u->left, ix1 = ix0 + in->width, x, y;
+	size_t n = (size_t)u->width * u->height, i = 0;
+	bool neon = neon_merge(e);
+	u8 *bits = e->mark;
+
+	if (neon)
+		epd_simd_begin();
+	for (y = 0; y < u->height + 2u; y++) {
+		int ay = (int)u->top + (int)y - 1;
+		u8 *b = bits + (size_t)y * bw;
+		const u8 *state;
+
+		if (ay < 0 || ay >= (int)e->h) {
+			memset(b, 0, bw);
+			continue;
+		}
+		state = e->state + (size_t)ay * e->w + u->left;
+		b[0] = u->left ? epd_edge_bits(state[-1] >> 4, state[-1] >> 4) : 0;
+		b[bw - 1] = 0;
+		if ((u32)u->left + u->width < e->w)
+			b[bw - 1] = epd_edge_bits(state[u->width] >> 4, state[u->width] >> 4);
+		x = 0;
+		if (y && y <= u->height) {
+			const u8 *target = r->target + (size_t)(y - 1) * u->width;
+
+#ifdef EPD_NEON
+			if (neon)
+				x = epd_edge_bits_row_neon(state, target, b + 1, u->width);
+#endif
+			for (; x < u->width; x++)
+				b[1 + x] = epd_edge_bits(state[x] >> 4, target[x]);
+		} else {
+			for (; x < u->width; x++)
+				b[1 + x] = epd_edge_bits(state[x] >> 4, state[x] >> 4);
+		}
+	}
+#ifdef EPD_NEON
+	if (neon) {
+		epd_regal_edge_mark_neon(bits + bw + 1, bw, u->width, u->height, r->mask);
+		i = epd_aa_mask_neon(r->mask, n);
+	} else {
+		epd_regal_edge_mark(bits + bw + 1, bw, u->width, u->height, r->mask);
+	}
+#else
+	epd_regal_edge_mark(bits + bw + 1, bw, u->width, u->height, r->mask);
+#endif
+	if (neon)
+		epd_simd_end();
+	for (; i < n; i++)
+		r->mask[i] = (u8)(MASK_TODO | (r->mask[i] ? MASK_EDGE : 0));
+	for (y = 0; y < u->height; y++) {
+		if (u->top + y < in->top || u->top + y >= in->top + in->height) {
+			for (x = 0; x < u->width; x++)
+				border_px(e, r, x, y);
+			continue;
+		}
+		if (ix0)
+			border_px(e, r, 0, y);
+		if (ix1 < u->width)
+			border_px(e, r, u->width - 1u, y);
+	}
+}
+
 static void regal_aa_mark(struct epd_engine *e, struct epd_req *r)
 {
 	EPD_SIMD_STATE;
@@ -798,21 +900,25 @@ static bool defer_a2(struct epd_engine *e, struct epd_req *r)
 	return any;
 }
 
-int epd_engine_submit(struct epd_engine *e, const struct epd_update *u, const u8 *grey8,
+int epd_engine_submit(struct epd_engine *e, const struct epd_update *in, const u8 *grey8,
 		      size_t stride)
 {
 	EPD_SIMD_STATE;
+	struct epd_update g = *in;
+	const struct epd_update *u = &g;
 	struct epd_table *table;
 	struct epd_req *r;
 	size_t n;
 	u32 x, y;
 	int ret;
 
-	if ((u32)u->top + u->height > e->h || (u32)u->left + u->width > e->w)
+	if ((u32)in->top + in->height > e->h || (u32)in->left + in->width > e->w)
 		return -EINVAL;
-	ret = get_table(e, u->mode, u->full, false, &table);
+	ret = get_table(e, in->mode, in->full, false, &table);
 	if (ret)
 		return ret;
+	if (enter_leave(e, in->mode) && !in->full)
+		grow(e, &g);
 	n = (size_t)u->width * u->height;
 	r = epd_zalloc(sizeof(*r));
 	if (!r)
@@ -840,7 +946,9 @@ int epd_engine_submit(struct epd_engine *e, const struct epd_update *u, const u8
 	}
 	if (neon_merge(e))
 		epd_simd_end();
-	if (has_edges(e, u->mode))
+	if (enter_leave(e, u->mode))
+		regal_edge_mark(e, r, in);
+	else if (has_edges(e, u->mode))
 		regal_aa_mark(e, r);
 	else
 		memset(r->mask, MASK_TODO, n);
@@ -1231,6 +1339,11 @@ void epd_engine_set_aa_all(struct epd_engine *e, bool all)
 	e->aa_all = all;
 }
 
+void epd_engine_set_regal_edges(struct epd_engine *e, bool on)
+{
+	e->regal_edges = on;
+}
+
 void epd_engine_set_night_edges(struct epd_engine *e, bool on)
 {
 	e->night_edges = on;
@@ -1291,7 +1404,7 @@ struct epd_engine *epd_engine_create(const struct epd_engine_cfg *cfg, const u8 
 	e->owner = epd_zalloc(px);
 	e->cache = epd_zalloc(sizeof(*e->cache) * e->wf.n_temps * e->wf.n_modes * CACHE_VARIANTS);
 	e->halo = epd_zalloc(sizeof(*e->halo) * e->wf.n_temps);
-	e->mark = epd_zalloc(px);
+	e->mark = epd_zalloc((size_t)(e->w + 2) * (e->h + 2));
 	e->row_now = epd_zalloc(e->h);
 	e->row_act = epd_zalloc(e->h);
 	e->want = epd_zalloc(e->w);

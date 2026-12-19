@@ -799,6 +799,222 @@ TEST(engine_regal_edge_waits_with_its_pixel)
 	rig_free(&r);
 }
 
+static void white_scene(struct rig *r)
+{
+	rig_init(r);
+	epd_engine_set_regal_edges(r->e, true);
+	memset(r->grey, 0xf0, sizeof(r->grey));
+	CHECK_EQ(submit(r, 0, 0, W, H, GC16, true, 9000), 0);
+	run(r);
+	r->ndone = 0;
+}
+
+static bool near(u32 x, u32 y, u32 cx, u32 cy)
+{
+	return x + 1 >= cx && x <= cx + 1 && y + 1 >= cy && y <= cy + 1;
+}
+
+TEST(engine_regal_edges_pulse_around_new_dark_pixels)
+{
+	struct rig r;
+	u32 x, y;
+	int f, n = (int)fixture_frames(4, 0);
+
+	white_scene(&r);
+	r.grey[2 * W + 10] = 0;
+	CHECK_EQ(submit(&r, 10, 2, 1, 1, REGAL, false, 1), 0);
+	for (f = 0; f < n; f++) {
+		CHECK_EQ(epd_engine_tick(r.e, r.frame), 1);
+		for (y = 0; y < H; y++)
+			for (x = 0; x < W; x++) {
+				u8 want = 0;
+
+				if (x == 10 && y == 2)
+					want = fixture_drive(4, 0, (unsigned int)f, 0, 30);
+				else if (near(x, y, 10, 2))
+					want = fixture_drive(4, 0, (unsigned int)f, 31, 31);
+				CHECK_EQ(drive_at(&r, x, y), want);
+			}
+	}
+	CHECK(!epd_engine_busy(r.e));
+	CHECK_EQ(r.ndone, 1);
+	epd_engine_set_regal_edges(r.e, false);
+	r.grey[2 * W + 20] = 0;
+	CHECK_EQ(submit(&r, 20, 2, 1, 1, REGAL, false, 2), 0);
+	for (f = 0; f < n; f++) {
+		CHECK_EQ(epd_engine_tick(r.e, r.frame), 1);
+		for (y = 0; y < H; y++)
+			for (x = 0; x < W; x++)
+				CHECK_EQ(drive_at(&r, x, y),
+					 x == 20 && y == 2 ? fixture_drive(4, 0, (unsigned int)f, 0, 30) : 0);
+	}
+	CHECK_EQ(r.ndone, 2);
+	rig_free(&r);
+}
+
+TEST(engine_regal_edges_pulse_only_where_an_edge_comes_or_goes)
+{
+	struct rig r;
+	u32 x, y;
+	int f, n = (int)fixture_frames(4, 0);
+
+	regal_scene(&r);
+	epd_engine_set_regal_edges(r.e, true);
+	r.grey[2 * W + 23] = 0xf0;
+	r.grey[3 * W + 23] = 0xf0;
+	CHECK_EQ(submit(&r, 0, 0, W, H, REGAL, false, 1), 0);
+	for (f = 0; f < n; f++) {
+		CHECK_EQ(epd_engine_tick(r.e, r.frame), 1);
+		for (y = 0; y < H; y++)
+			for (x = 0; x < W; x++)
+				CHECK_EQ(drive_at(&r, x, y), x == 23 && (y == 2 || y == 3) ?
+					 fixture_drive(4, 0, (unsigned int)f, 30, 0) : 0);
+	}
+	for (y = 0; y < H; y++) {
+		r.grey[y * W + 22] = 0xf0;
+		r.grey[y * W + 23] = 0xf0;
+	}
+	CHECK_EQ(submit(&r, 16, 0, 16, H, REGAL, false, 2), 0);
+	for (f = 0; f < n; f++) {
+		CHECK_EQ(epd_engine_tick(r.e, r.frame), 1);
+		for (y = 0; y < H; y++)
+			for (x = 0; x < W; x++) {
+				u8 want = 0;
+
+				if (x == 22 || (x == 23 && y != 2 && y != 3))
+					want = fixture_drive(4, 0, (unsigned int)f, 30, 0);
+				else if (x == 23 || x == 24)
+					want = fixture_drive(4, 0, (unsigned int)f, 31, 31);
+				CHECK_EQ(drive_at(&r, x, y), want);
+			}
+	}
+	CHECK(!epd_engine_busy(r.e));
+	CHECK_EQ(r.ndone, 2);
+	rig_free(&r);
+}
+
+TEST(engine_regal_edges_reach_past_the_update_and_stop_at_the_screen_edge)
+{
+	struct rig r;
+	u32 x, y;
+	int f, n = (int)fixture_frames(4, 0);
+
+	white_scene(&r);
+	r.grey[0] = 0;
+	r.grey[W * H - 1] = 0;
+	CHECK_EQ(submit(&r, 0, 0, 1, 1, REGAL, false, 1), 0);
+	CHECK_EQ(submit(&r, W - 1, H - 1, 1, 1, REGAL, false, 2), 0);
+	for (f = 0; f < n; f++) {
+		CHECK_EQ(epd_engine_tick(r.e, r.frame), 1);
+		for (y = 0; y < H; y++)
+			for (x = 0; x < W; x++) {
+				u8 want = 0;
+
+				if ((x == 0 && y == 0) || (x == W - 1 && y == H - 1))
+					want = fixture_drive(4, 0, (unsigned int)f, 0, 30);
+				else if (near(x, y, 0, 0) || near(x, y, W - 1, H - 1))
+					want = fixture_drive(4, 0, (unsigned int)f, 31, 31);
+				CHECK_EQ(drive_at(&r, x, y), want);
+			}
+	}
+	CHECK(!epd_engine_busy(r.e));
+	CHECK_EQ(r.ndone, 2);
+	rig_free(&r);
+}
+
+TEST(engine_regal_edges_count_neighbours_outside_the_update)
+{
+	struct rig r;
+	u32 x, y;
+	int f, n = (int)fixture_frames(4, 0);
+
+	white_scene(&r);
+	r.grey[2 * W + 8] = 0;
+	r.grey[2 * W + 12] = 0;
+	r.grey[0 * W + 10] = 0;
+	r.grey[4 * W + 10] = 0;
+	CHECK_EQ(submit(&r, 0, 0, W, H, GC16, false, 1), 0);
+	run(&r);
+	r.ndone = 0;
+	r.grey[2 * W + 10] = 0;
+	CHECK_EQ(submit(&r, 10, 2, 1, 1, REGAL, false, 2), 0);
+	for (f = 0; f < n; f++) {
+		CHECK_EQ(epd_engine_tick(r.e, r.frame), 1);
+		for (y = 0; y < H; y++)
+			for (x = 0; x < W; x++)
+				CHECK_EQ(drive_at(&r, x, y),
+					 x == 10 && y == 2 ? fixture_drive(4, 0, (unsigned int)f, 0, 30) : 0);
+	}
+	CHECK(!epd_engine_busy(r.e));
+	CHECK_EQ(r.ndone, 1);
+	rig_free(&r);
+}
+
+TEST(engine_regal_edges_border_does_not_wait_for_pixels_it_leaves_alone)
+{
+	struct rig r;
+	u32 y;
+	int f, ng = (int)fixture_frames(2, 0), n = (int)fixture_frames(4, 0);
+
+	CHECK(ng > n);
+	white_scene(&r);
+	r.grey[2 * W + 21] = 0;
+	CHECK_EQ(submit(&r, 21, 2, 1, 1, GC16, false, 1), 0);
+	r.grey[2 * W + 22] = 0;
+	CHECK_EQ(submit(&r, 22, 2, 1, 1, REGAL, false, 2), 0);
+	for (f = 0; f < n; f++) {
+		CHECK_EQ(epd_engine_tick(r.e, r.frame), 1);
+		CHECK_EQ(drive_at(&r, 22, 2), fixture_drive(4, 0, (unsigned int)f, 0, 30));
+		for (y = 1; y <= 3; y++) {
+			CHECK_EQ(drive_at(&r, 23, y), fixture_drive(4, 0, (unsigned int)f, 31, 31));
+			if (y != 2)
+				CHECK_EQ(drive_at(&r, 21, y) | drive_at(&r, 22, y), 0);
+		}
+	}
+	CHECK_EQ(r.ndone, 1);
+	CHECK_EQ(r.done[0], 2);
+	run(&r);
+	CHECK_EQ(r.ndone, 2);
+	CHECK_EQ(r.done[1], 1);
+	rig_free(&r);
+}
+
+TEST(engine_regal_edges_border_carries_its_changes)
+{
+	struct rig r;
+
+	white_scene(&r);
+	r.grey[2 * W + 10] = 0;
+	r.grey[2 * W + 11] = 0;
+	CHECK_EQ(submit(&r, 10, 2, 1, 1, REGAL, false, 1), 0);
+	run(&r);
+	CHECK_EQ(epd_engine_level(r.e, 11, 2), 0);
+	CHECK_EQ(submit(&r, 11, 2, 1, 1, REGAL, false, 2), 0);
+	CHECK(!epd_engine_busy(r.e));
+	CHECK_EQ(r.ndone, 2);
+	rig_free(&r);
+}
+
+TEST(engine_regal_edges_give_way_to_aa_all)
+{
+	struct rig r;
+	u32 x, y;
+	int f, n = (int)fixture_frames(4, 0);
+
+	regal_scene(&r);
+	epd_engine_set_regal_edges(r.e, true);
+	epd_engine_set_aa_all(r.e, true);
+	CHECK_EQ(submit(&r, 0, 0, W, H, REGAL, false, 1), 0);
+	for (f = 0; f < n; f++) {
+		CHECK_EQ(epd_engine_tick(r.e, r.frame), 1);
+		for (y = 0; y < H; y++)
+			for (x = 0; x < W; x++)
+				CHECK_EQ(drive_at(&r, x, y), x == 24 ? fixture_drive(4, 0, (unsigned int)f, 31, 31) : 0);
+	}
+	CHECK(!epd_engine_busy(r.e));
+	rig_free(&r);
+}
+
 static void night_scene(struct rig *r)
 {
 	u32 x, y;
@@ -1659,7 +1875,7 @@ static void twin_done(void *ctx, u32 marker)
 static void twin_init(struct twin *t, unsigned int *seed)
 {
 	bool plain = test_rand(seed) % 4 != 0, defer = test_rand(seed) & 1, aa_all = test_rand(seed) & 1;
-	bool halo = test_rand(seed) & 1, night = test_rand(seed) & 1;
+	bool halo = test_rand(seed) & 1, night = test_rand(seed) & 1, edges = test_rand(seed) & 1;
 	struct epd_engine_cfg c = {
 		.timing = &neon_timing, .temp_c = 10, .marker_done = twin_done,
 	};
@@ -1681,6 +1897,7 @@ static void twin_init(struct twin *t, unsigned int *seed)
 		epd_engine_set_defer_a2(t->e[i], defer);
 		epd_engine_set_aa_all(t->e[i], aa_all);
 		epd_engine_set_night_edges(t->e[i], night);
+		epd_engine_set_regal_edges(t->e[i], edges);
 		epd_engine_set_gu_aa(t->e[i], halo);
 		epd_engine_set_neon_merge(t->e[i], i == 1);
 	}
