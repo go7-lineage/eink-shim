@@ -18,6 +18,7 @@ struct epd_ui_cfg {
 	bool settle_regal;
 	bool burst_a2;
 	bool grey_dither;
+	bool night_normal;
 };
 
 struct epd_ui_span {

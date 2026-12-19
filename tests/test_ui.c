@@ -222,6 +222,29 @@ TEST(ui_modes_pick_waveform_and_flags)
 	}
 }
 
+TEST(ui_night_normal_draws_night_with_normal_waveform)
+{
+	static const struct { int mode, wf; u32 flag; } want[] = {
+		{ EPD_UI_SPEED, 4, 0x2000 }, { EPD_UI_NORMAL, 255, 0 },
+		{ EPD_UI_REGAL, 5, 0x1000 }, { EPD_UI_NIGHT, 255, 0 },
+	};
+	struct ui_rig r;
+	size_t i;
+
+	for (i = 0; i < ARRAY_LEN(want); i++) {
+		ui_rig_init(&r, want[i].mode);
+		r.cfg.night_normal = true;
+		CHECK_EQ(frame(&r, 0), 1);
+		EXPECT_REQ(&r, 0, 0, W, H, 2, 0x1000, 1);
+		poke(&r, 9, 1);
+		CHECK_EQ(frame(&r, 1000), 1);
+		EXPECT_REQ(&r, 8, 1, 8, 1, want[i].wf, want[i].flag, 0);
+		CHECK_EQ(r.req[0].jump, want[i].mode != EPD_UI_SPEED);
+		epd_ui_release(&r.ui);
+	}
+	CHECK(epd_ui_mode_inverted(EPD_UI_NIGHT));
+}
+
 TEST(ui_debounced_bursts_are_jumps_with_the_mode_waveform)
 {
 	static const struct { int mode, wf; u32 flag; } want[] = {
