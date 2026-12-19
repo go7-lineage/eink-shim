@@ -24,6 +24,10 @@ bool epd_param_settle_full;
 module_param_named(settle_full, epd_param_settle_full, bool, 0644);
 MODULE_PARM_DESC(settle_full, "redraw after fast frames as a full update, with a flash, instead of a partial one");
 
+bool epd_param_grey_dither;
+module_param_named(grey_dither, epd_param_grey_dither, bool, 0644);
+MODULE_PARM_DESC(grey_dither, "Normal/Regal/Night: dither pictures to the 16 grey levels with blue noise fixed to the screen, as stock's SurfaceFlinger, leaving near-black and near-white alone");
+
 static bool fast_dither;
 module_param(fast_dither, bool, 0644);
 MODULE_PARM_DESC(fast_dither, "dither the fast frames of Normal/Regal/Night animations, as before, instead of plain black and white");
@@ -116,6 +120,7 @@ static void epd_plane_atomic_update(struct drm_plane *plane, struct drm_atomic_s
 		p->ui_cfg.settle_full = READ_ONCE(epd_param_settle_full);
 		p->ui_cfg.fast_dither = READ_ONCE(fast_dither);
 		p->ui_cfg.burst_a2 = READ_ONCE(burst_a2);
+		p->ui_cfg.grey_dither = READ_ONCE(epd_param_grey_dither);
 		n = epd_ui_frame_grey(&p->ui, &p->ui_cfg, vaddr, fb->pitches[0], len, p->pl.in, EPD_W, epd_fb_bgr(fb),
 				      p->lut, epd_now_ms(), r, &cut);
 

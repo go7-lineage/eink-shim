@@ -146,9 +146,10 @@ void epd_submit(struct onyx_epd *p, const struct epd_request *r, int n, const u8
 	int i;
 
 	n = min(n, EPD_UI_MAX_RECTS);
+	p->ui_cfg.grey_dither = READ_ONCE(epd_param_grey_dither);
 	for (i = 0; i < n; i++)
 		epd_convert_update(rgba, pitch, p->pl.in, EPD_W, r[i].left, r[i].top, r[i].width, r[i].height, bgr,
-				   p->lut);
+				   p->lut, epd_ui_dither16(&p->ui_cfg));
 	epd_push(p, r, n);
 }
 
@@ -160,7 +161,9 @@ void epd_submit_drawn(struct onyx_epd *p, const struct epd_request *r, int n)
 
 void epd_submit_grey(struct onyx_epd *p, const struct epd_request *r, const u8 *grey)
 {
-	epd_convert_grey8(grey, EPD_W, p->pl.in, EPD_W, r->left, r->top, r->width, r->height, p->lut);
+	p->ui_cfg.grey_dither = READ_ONCE(epd_param_grey_dither);
+	epd_convert_grey8(grey, EPD_W, p->pl.in, EPD_W, r->left, r->top, r->width, r->height, p->lut,
+			  epd_ui_dither16(&p->ui_cfg));
 	epd_ui_invalidate(&p->ui);
 	epd_push(p, r, 1);
 }

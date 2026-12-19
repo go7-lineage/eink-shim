@@ -5,17 +5,28 @@
 #include "epd_convert.h"
 #include "epd_neon.h"
 
+/* the dither's offsets 17 t for a row, from screen pixel x0 on: t = (mask + 0.5) / 256, repeating every 64 */
+void epd_dither16_row(u8 *d64, u32 x0, u32 y)
+{
+	u32 i;
+
+	for (i = 0; i < 64; i++)
+		d64[i] = (u8)(17 * (2 * (u32)epd_blue64[(y & 63) * 64 + ((x0 + i) & 63)] + 1) >> 9);
+}
+
 /*
- * One row to grey, Y = (77 R + 151 G + 28 B) >> 8 (stock's rgb32_to_4bit_32_neon) through gamma, stored where it
- * differs from the row it replaces. Returns whether any pixel did, and the first and the last.
+ * One row to grey, Y = (77 R + 151 G + 28 B) >> 8 (stock's rgb32_to_4bit_32_neon) through gamma and, with d64
+ * (epd_dither16_row), the dither, stored where it differs from the row it replaces. Returns whether any pixel did,
+ * and the first and the last.
  */
-bool epd_grey_diff_row(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *gamma, u32 *first, u32 *last)
+bool epd_grey_diff_row(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *gamma, const u8 *d64, u32 *first,
+		       u32 *last)
 {
 	const u32 k0 = bgr ? 28 : 77, k2 = bgr ? 77 : 28;
 	u32 x = 0, a = ~0u, z = 0;
 
 #ifdef EPD_NEON
-	x = epd_grey_diff_row_neon(src, grey, w, bgr, gamma, &a, &z);
+	x = epd_grey_diff_row_neon(src, grey, w, bgr, gamma, d64, &a, &z);
 #endif
 	for (; x < w; x++) {
 		const u8 *p = src + 4 * x;
@@ -23,6 +34,8 @@ bool epd_grey_diff_row(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *gamma
 
 		if (gamma)
 			g = gamma[g];
+		if (d64)
+			g = epd_dither16(g, d64[x & 63]);
 		if (g == grey[x])
 			continue;
 		grey[x] = g;
@@ -250,28 +263,38 @@ bool epd_quantize_update(u8 *grey, size_t stride, u32 left, u32 top, u32 w, u32 
 }
 
 void epd_convert_update(const u8 *rgba, size_t rgba_stride, u8 *grey, size_t grey_stride, u32 left,
-			u32 top, u32 w, u32 h, bool bgr, const u8 *gamma)
+			u32 top, u32 w, u32 h, bool bgr, const u8 *gamma, bool dither)
 {
 	EPD_SIMD_STATE;
 	const u8 *src = rgba + top * rgba_stride + 4 * (size_t)left;
 	u8 *dst = grey + top * grey_stride + left;
 	u32 y, first, last;
+	u8 d64[64];
 
 	epd_simd_begin();
-	for (y = 0; y < h; y++, src += rgba_stride, dst += grey_stride)
-		(void)epd_grey_diff_row(src, dst, w, bgr, gamma, &first, &last);
+	for (y = 0; y < h; y++, src += rgba_stride, dst += grey_stride) {
+		if (dither)
+			epd_dither16_row(d64, left, top + y);
+		(void)epd_grey_diff_row(src, dst, w, bgr, gamma, dither ? d64 : NULL, &first, &last);
+	}
 	epd_simd_end();
 }
 
 void epd_convert_grey8(const u8 *src, size_t src_stride, u8 *grey, size_t grey_stride, u32 left, u32 top,
-		       u32 w, u32 h, const u8 *gamma)
+		       u32 w, u32 h, const u8 *gamma, bool dither)
 {
 	const u8 *s = src + top * src_stride + left;
 	u8 *dst = grey + top * grey_stride + left;
-	u32 y;
+	u32 x, y;
+	u8 d64[64];
 
 	for (y = 0; y < h; y++)
 		memcpy(dst + y * grey_stride, s + y * src_stride, w);
 	if (gamma)
 		epd_gamma(dst, grey_stride, w, h, gamma);
+	for (y = 0; dither && y < h; y++) {
+		epd_dither16_row(d64, left, top + y);
+		for (x = 0; x < w; x++)
+			dst[y * grey_stride + x] = epd_dither16(dst[y * grey_stride + x], d64[x & 63]);
+	}
 }

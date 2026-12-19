@@ -11,7 +11,26 @@
 
 extern const u8 epd_blue64[64 * 64];
 
-bool epd_grey_diff_row(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *gamma, u32 *first, u32 *last);
+/*
+ * The 16-level dither (stock SurfaceFlinger's blue-noise pass): a grey from 16 up to 239 becomes one of the two
+ * levels around it, picked by a threshold fixed to the screen; darker and lighter greys stay as they are.
+ */
+#define EPD_DITHER16_LO	16
+#define EPD_DITHER16_HI	240
+
+static inline u8 epd_dither16(u8 g, u8 d)
+{
+	u32 lv;
+
+	if (g < EPD_DITHER16_LO || g >= EPD_DITHER16_HI)
+		return g;
+	lv = ((u32)g + d) * 241 >> 12;	/* (g + d) / 17 */
+	return (u8)(lv << 4 | lv);
+}
+
+void epd_dither16_row(u8 *d64, u32 x0, u32 y);
+bool epd_grey_diff_row(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *gamma, const u8 *d64, u32 *first,
+		       u32 *last);
 void epd_gamma(u8 *buf, size_t stride, u32 w, u32 h, const u8 *lut);
 void epd_dither_y1(u8 *buf, u32 w, u32 h, size_t stride, int *err, int pix_level, bool grey_white);
 int epd_dither(u8 *buf, u32 w, u32 h, size_t stride, u32 flags, int *err);
@@ -39,8 +58,8 @@ static inline u8 epd_edge_mark_px(const u8 *a, const u8 *b, const u8 *c, u32 x)
 void epd_regal_edge_mark(const u8 *bits, size_t stride, u32 w, u32 h, u8 *mark);
 bool epd_quantize_update(u8 *grey, size_t stride, u32 left, u32 top, u32 w, u32 h, u32 flags, int *err);
 void epd_convert_update(const u8 *rgba, size_t rgba_stride, u8 *grey, size_t grey_stride, u32 left,
-			u32 top, u32 w, u32 h, bool bgr, const u8 *gamma);
+			u32 top, u32 w, u32 h, bool bgr, const u8 *gamma, bool dither);
 void epd_convert_grey8(const u8 *src, size_t src_stride, u8 *grey, size_t grey_stride, u32 left, u32 top,
-		       u32 w, u32 h, const u8 *gamma);
+		       u32 w, u32 h, const u8 *gamma, bool dither);
 
 #endif

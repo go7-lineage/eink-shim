@@ -47,7 +47,8 @@ size_t epd_aa_mask_neon(u8 *mask, size_t n);
 void epd_row_luts_neon(const u8 *state, const u8 *owner, u32 *out, u32 npix, const u8 *ids,
 		       const u8 *const *t2, int n, bool swap);
 void epd_row_neon(const u8 *state, const u8 *owner, const u8 *const *cur, u32 *out, u32 npix, bool swap);
-u32 epd_grey_diff_row_neon(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *gamma, u32 *first, u32 *last);
+u32 epd_grey_diff_row_neon(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *gamma, const u8 *d64, u32 *first,
+			   u32 *last);
 void epd_regal_aa_mark_neon(const u8 *levels, size_t stride, u32 w, u32 h, u8 *mark);
 u32 epd_edge_bits_row_neon(const u8 *state, const u8 *target, u8 *bits, u32 n);
 void epd_regal_edge_mark_neon(const u8 *bits, size_t stride, u32 w, u32 h, u8 *mark);

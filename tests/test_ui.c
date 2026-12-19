@@ -65,7 +65,7 @@ static int frame(struct ui_rig *r, u64 now)
 
 static void seed(struct ui_rig *r, u64 now)
 {
-	epd_convert_update(r->fb, PITCH, r->grey, W, 0, 0, W, H, false, NULL);
+	epd_convert_update(r->fb, PITCH, r->grey, W, 0, 0, W, H, false, NULL, false);
 	epd_ui_seed_grey(&r->ui, now);
 }
 
@@ -1441,6 +1441,7 @@ TEST(ui_grey_diff_keeps_the_plane_and_asks_for_every_change)
 		u64 now = 1000, wait;
 
 		ui_rig_init(&r, (int)(test_rand(&seed_) % EPD_UI_NMODES));
+		r.cfg.grey_dither = run % 4 == 1;
 		r.cfg.gc_interval = test_rand(&seed_) % 2 ? 3 : 0;
 		r.cfg.big_pct = test_rand(&seed_) % 2 ? 50 : 0;
 		for (k = 0; k < 100; k++) {
@@ -1452,7 +1453,7 @@ TEST(ui_grey_diff_keeps_the_plane_and_asks_for_every_change)
 			memcpy(old, r.grey, sizeof(old));
 			r.n = epd_ui_frame_grey(&r.ui, &r.cfg, r.fb, PITCH, LEN, r.grey, W, bgr, gamma, now, r.req,
 						&r.cut);
-			epd_convert_update(r.fb, PITCH, want, W, 0, 0, W, H, bgr, gamma);
+			epd_convert_update(r.fb, PITCH, want, W, 0, 0, W, H, bgr, gamma, epd_ui_dither16(&r.cfg));
 			CHECK_MEM(r.grey, want, sizeof(want));
 			for (y = 0; y < H; y++)
 				for (x = 0; x < W; x++)
@@ -1463,6 +1464,32 @@ TEST(ui_grey_diff_keeps_the_plane_and_asks_for_every_change)
 		}
 		epd_ui_release(&r.ui);
 	}
+}
+
+TEST(ui_grey_dither_spares_speed_and_keeps_the_plane_still)
+{
+	static struct ui_rig r;
+	static u8 want[W * H];
+	int mode;
+
+	for (mode = 0; mode < EPD_UI_NMODES; mode++) {
+		struct epd_ui_cfg c = { .mode = mode };
+
+		CHECK(!epd_ui_dither16(&c));
+		c.grey_dither = true;
+		CHECK_EQ(epd_ui_dither16(&c), mode != EPD_UI_SPEED);
+	}
+	ui_rig_init(&r, EPD_UI_REGAL);
+	r.cfg.grey_dither = true;
+	CHECK(frame(&r, 1000) > 0);
+	epd_convert_update(r.fb, PITCH, want, W, 0, 0, W, H, false, NULL, true);
+	CHECK_MEM(r.grey, want, sizeof(want));
+	CHECK_EQ(frame(&r, 2000), 0);
+	r.cfg.grey_dither = false;
+	CHECK(frame(&r, 3000) > 0);
+	epd_convert_update(r.fb, PITCH, want, W, 0, 0, W, H, false, NULL, false);
+	CHECK_MEM(r.grey, want, sizeof(want));
+	epd_ui_release(&r.ui);
 }
 
 TEST(ui_grey_diff_ignores_a_change_of_colour_that_keeps_the_grey)

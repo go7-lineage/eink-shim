@@ -65,6 +65,12 @@ bool epd_ui_mode_inverted(int mode)
 	return ui_mode(mode)->inverted;
 }
 
+/* the 16-level dither, in the modes that don't dither to black and white */
+bool epd_ui_dither16(const struct epd_ui_cfg *cfg)
+{
+	return cfg->grey_dither && !(ui_mode(cfg->mode)->flag & EPD_DITHER_FLAGS);
+}
+
 int epd_ui_init(struct epd_ui *u, u32 w, u32 h)
 {
 	memset(u, 0, sizeof(*u));
@@ -106,10 +112,11 @@ void epd_ui_invalidate(struct epd_ui *u)
  * where it differs. Spans start and end on even pixels.
  */
 static bool ui_diff_grey(struct epd_ui *u, const u8 *frame, u32 pitch, size_t len, u8 *grey, size_t stride,
-			 bool bgr, const u8 *gamma)
+			 bool bgr, const u8 *gamma, bool dither)
 {
 	EPD_SIMD_STATE;
 	bool any = false;
+	u8 d64[64];
 	u32 y;
 
 	if (pitch < (size_t)u->w * 4 || (size_t)pitch * (u->h - 1) + (size_t)u->w * 4 > len)
@@ -121,7 +128,9 @@ static bool ui_diff_grey(struct epd_ui *u, const u8 *frame, u32 pitch, size_t le
 		u32 a = 0, z = 0;
 		bool changed;
 
-		changed = epd_grey_diff_row(src, dst, u->w, bgr, gamma, &a, &z);
+		if (dither)
+			epd_dither16_row(d64, 0, y);
+		changed = epd_grey_diff_row(src, dst, u->w, bgr, gamma, dither ? d64 : NULL, &a, &z);
 		if (!u->valid) {
 			a = 0;
 			z = u->w - 1;
@@ -481,7 +490,8 @@ int epd_ui_frame_grey(struct epd_ui *u, const struct epd_ui_cfg *cfg, const u8 *
 		      u8 *grey, size_t grey_stride, bool bgr, const u8 *gamma, u64 now, struct epd_request *out,
 		      int *cut)
 {
-	return ui_frame(u, cfg, ui_diff_grey(u, rgba, pitch, len, grey, grey_stride, bgr, gamma), now, out, cut);
+	return ui_frame(u, cfg, ui_diff_grey(u, rgba, pitch, len, grey, grey_stride, bgr, gamma, epd_ui_dither16(cfg)),
+			now, out, cut);
 }
 
 enum epd_ui_step epd_ui_step(struct epd_ui *u, const struct epd_ui_cfg *cfg, u64 now, struct epd_request *out, int *n,

@@ -17,6 +17,7 @@ struct epd_ui_cfg {
 	bool fast_dither;
 	bool settle_regal;
 	bool burst_a2;
+	bool grey_dither;
 };
 
 struct epd_ui_span {
@@ -52,6 +53,7 @@ void epd_ui_invalidate(struct epd_ui *u);
 int epd_ui_mode_by_name(const char *name);
 const char *epd_ui_mode_name(int mode);
 bool epd_ui_mode_inverted(int mode);
+bool epd_ui_dither16(const struct epd_ui_cfg *cfg);
 int epd_ui_frame_grey(struct epd_ui *u, const struct epd_ui_cfg *cfg, const u8 *rgba, u32 pitch, size_t len,
 		      u8 *grey, size_t grey_stride, bool bgr, const u8 *gamma, u64 now, struct epd_request *out,
 		      int *cut);
