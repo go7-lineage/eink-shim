@@ -20,4 +20,12 @@ bool epd_ring_has_work(const struct epd_ring *r);
 int epd_ring_take(struct epd_ring *r, bool link_on, bool *null);
 void epd_ring_done(struct epd_ring *r);
 
+/* frame pacing: when the last frame went out, and when it was due */
+struct epd_pacer {
+	u64 sent, due;
+};
+
+u64 epd_pacer_due(const struct epd_pacer *s, u64 period, bool stream, bool deadline);
+void epd_pacer_sent(struct epd_pacer *s, u64 due, u64 now, bool deadline, u64 late_ns);
+
 #endif

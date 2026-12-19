@@ -25,6 +25,10 @@ static unsigned int frame_us;
 module_param(frame_us, uint, 0644);
 MODULE_PARM_DESC(frame_us, "time from one waveform frame to the next, 0 for the waveform's frame rate");
 
+static bool pace_deadline = true;
+module_param(pace_deadline, bool, 0644);
+MODULE_PARM_DESC(pace_deadline, "time the frames of an update from fixed deadlines, so they keep the waveform's rate on average; 0 = from each wake-up, as before (about 3 % slow)");
+
 bool epd_param_swap_rg = true;
 module_param_named(swap_rg, epd_param_swap_rg, bool, 0644);
 MODULE_PARM_DESC(swap_rg, "swap the two data bytes per word");
@@ -137,25 +141,26 @@ void epd_queue_frame(struct onyx_epd *p, const u8 *rows, bool more)
 static void epd_pace(struct onyx_epd *p, bool stream)
 {
 	u64 period = READ_ONCE(frame_us) ? (u64)READ_ONCE(frame_us) * NSEC_PER_USEC : READ_ONCE(p->frame_ns);
-	u64 now = ktime_get_ns(), due;
+	bool deadline = READ_ONCE(pace_deadline);
+	u64 now = ktime_get_ns(), sent = p->pace.sent, due;
 
 	period = min_t(u64, period, EPD_FRAME_MAX_NS);
-	due = p->t_frame + period;
+	due = epd_pacer_due(&p->pace, period, stream, deadline);
 
-	if (p->t_frame && now < due) {
+	if (sent && now < due) {
 		unsigned long us = (unsigned long)div_u64(due - now, NSEC_PER_USEC);
 
 		usleep_range(us, us + 50);
 		now = ktime_get_ns();
 	}
-	if (p->t_frame && now - p->t_frame < EPD_FRAME_MAX_NS)
-		epd_stat(&p->st_period, p->t_frame);
-	if (p->t_frame && stream) {
-		epd_stat(&p->st_stream, p->t_frame);
+	if (sent && now - sent < EPD_FRAME_MAX_NS)
+		epd_stat(&p->st_period, sent);
+	if (sent && stream) {
+		epd_stat(&p->st_stream, sent);
 		if (now > due + EPD_LATE_NS)
 			p->late++;
 	}
-	p->t_frame = now;
+	epd_pacer_sent(&p->pace, due, now, deadline, EPD_LATE_NS);
 }
 
 static bool epd_out_has_work(struct onyx_epd *p)

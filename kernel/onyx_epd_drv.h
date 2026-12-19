@@ -99,7 +99,7 @@ struct onyx_epd {
 	struct epd_ring ring;
 	u32 *tmpl;
 	u64 frame_ns;
-	u64 t_frame;
+	struct epd_pacer pace;
 
 	struct task_struct *thread;
 	wait_queue_head_t wq;
