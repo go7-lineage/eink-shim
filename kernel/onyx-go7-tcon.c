@@ -22,13 +22,8 @@ static const int supply_uv[NUM_SUPPLIES] = { 0, 1800000, 3000000, 1150000 };
 struct mxo {
 	struct i2c_client *client;
 	struct regulator_bulk_data supplies[NUM_SUPPLIES];
-	struct gpio_desc *reset, *done;
-	unsigned int power_ons;
+	struct gpio_desc *reset;
 };
-
-static bool done_retry = true;
-module_param(done_retry, bool, 0644);
-MODULE_PARM_DESC(done_retry, "Power-cycle vdd1v2 when DONE reads high right after it comes up");
 
 static int mxo_read_cmd(struct mxo *mxo, u8 cmd, u32 *val)
 {
@@ -48,17 +43,10 @@ static int mxo_read_cmd(struct mxo *mxo, u8 cmd, u32 *val)
 	return 0;
 }
 
-static int mxo_done(struct mxo *mxo)
-{
-	return mxo->done ? gpiod_get_value_cansleep(mxo->done) : -1;
-}
-
 static int mxo_power_on(struct mxo *mxo)
 {
-	int ret, entry, after3v, after1v2, afterretry = -1, afterreset;
-	bool retried = false;
+	int ret;
 
-	entry = mxo_done(mxo);
 	ret = regulator_bulk_enable(VDD3V, mxo->supplies);
 	if (ret)
 		return ret;
@@ -67,30 +55,12 @@ static int mxo_power_on(struct mxo *mxo)
 	if (ret)
 		goto err_low;
 	usleep_range(2000, 2500);
-	after3v = mxo_done(mxo);
 	ret = regulator_enable(mxo->supplies[VDD1V2].consumer);
 	if (ret)
 		goto err_3v;
-	usleep_range(1000, 1500);
-	after1v2 = mxo_done(mxo);
-	if (done_retry && after1v2 == 1) {
-		regulator_disable(mxo->supplies[VDD1V2].consumer);
-		msleep(20);
-		ret = regulator_enable(mxo->supplies[VDD1V2].consumer);
-		if (ret)
-			goto err_3v;
-		usleep_range(2000, 2500);
-		afterretry = mxo_done(mxo);
-		retried = true;
-	}
-	usleep_range(3000, 3500);
+	usleep_range(4000, 5000);
 	gpiod_set_value_cansleep(mxo->reset, 0);
 	usleep_range(3000, 3500);
-	afterreset = mxo_done(mxo);
-	if (mxo->power_ons++ < 32)
-		dev_info(&mxo->client->dev,
-			 "power on %u: done %d at entry, %d after vdd3v, %d after vdd1v2, retry %s (%d), %d after reset release\n",
-			 mxo->power_ons, entry, after3v, after1v2, retried ? "yes" : "no", afterretry, afterreset);
 	return 0;
 
 err_3v:
@@ -144,9 +114,6 @@ static int mxo_probe(struct i2c_client *client)
 	mxo->reset = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
 	if (IS_ERR(mxo->reset))
 		return dev_err_probe(dev, PTR_ERR(mxo->reset), "reset-gpios\n");
-	mxo->done = devm_gpiod_get_optional(dev, "done", GPIOD_IN);
-	if (IS_ERR(mxo->done))
-		return dev_err_probe(dev, PTR_ERR(mxo->done), "done-gpios\n");
 
 	ret = mxo_power_on(mxo);
 	if (ret)
