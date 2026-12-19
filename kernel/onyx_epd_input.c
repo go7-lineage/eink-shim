@@ -7,6 +7,7 @@
 #include <linux/device.h>
 #include <linux/vmalloc.h>
 
+#include <drm/drm_atomic.h>
 #include <drm/drm_drv.h>
 #include <drm/drm_framebuffer.h>
 #include <drm/drm_gem.h>
@@ -209,6 +210,7 @@ static int epd_resend(struct onyx_epd *p, const struct epd_request *r, int n)
 {
 	struct iosys_map map[DRM_FORMAT_MAX_PLANES], data[DRM_FORMAT_MAX_PLANES];
 	struct drm_plane *plane = &p->plane;
+	struct drm_crtc_commit *commit = NULL;
 	struct drm_framebuffer *fb = NULL;
 	int idx, ret;
 
@@ -218,11 +220,20 @@ static int epd_resend(struct onyx_epd *p, const struct epd_request *r, int n)
 	if (plane->state && plane->state->visible && plane->state->fb) {
 		fb = plane->state->fb;
 		drm_framebuffer_get(fb);
+		commit = plane->state->commit;
+		if (commit)
+			drm_crtc_commit_get(commit);
 	}
 	drm_modeset_unlock(&plane->mutex);
 	ret = -EAGAIN;
 	if (!fb)
 		goto out;
+	if (commit) {
+		ret = drm_crtc_commit_wait(commit);
+		drm_crtc_commit_put(commit);
+		if (ret)
+			goto put;
+	}
 	ret = drm_gem_fb_vmap(fb, map, data);
 	if (ret)
 		goto put;
