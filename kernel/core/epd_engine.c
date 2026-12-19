@@ -54,7 +54,6 @@ struct epd_engine {
 	u8 *want;		/* a row of pixels older requests wait for */
 	u8 *halo_src;		/* a row of pixels turning white, 32 spare bytes on each side */
 	bool aa_all;
-	bool regal_edges;
 	bool night_edges;
 	bool gu_aa;
 	bool defer_a2;
@@ -439,7 +438,7 @@ static bool has_edges(const struct epd_engine *e, int mode)
 
 static bool enter_leave(const struct epd_engine *e, int mode)
 {
-	return e->regal_edges && !e->aa_all && epd_mode_is_regal(mode) && epd_mode_edge_level(mode) == 15;
+	return !e->aa_all && epd_mode_is_regal(mode) && epd_mode_edge_level(mode) == 15;
 }
 
 /* a pixel more on each side, within the screen; grey8 holds the frame there too (the plane does) */
@@ -1337,11 +1336,6 @@ int epd_engine_set_cut(struct epd_engine *e, int cut)
 void epd_engine_set_aa_all(struct epd_engine *e, bool all)
 {
 	e->aa_all = all;
-}
-
-void epd_engine_set_regal_edges(struct epd_engine *e, bool on)
-{
-	e->regal_edges = on;
 }
 
 void epd_engine_set_night_edges(struct epd_engine *e, bool on)
