@@ -9,7 +9,6 @@
 #define EPD_MODE_DU	1
 #define EPD_MODE_GC16	2
 #define EPD_MODE_A2	4
-#define EPD_MODE_NIGHT_GC	0x100
 #define EPD_TEMP_HYST_MC	1000
 
 struct epd_wbf {

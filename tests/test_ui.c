@@ -1415,52 +1415,6 @@ TEST(ui_entering_night_refreshes_with_gc16)
 	epd_ui_release(&r.ui);
 }
 
-TEST(ui_night_gc_takes_night_redraws_to_the_night_waveform)
-{
-	struct ui_rig r;
-	u64 wait = 0;
-
-	ui_rig_init(&r, EPD_UI_SPEED);
-	r.cfg.night_gc = true;
-	CHECK_EQ(frame(&r, 0), 1);
-	EXPECT_REQ(&r, 0, 0, W, H, 2, 0x1000, 1);
-	r.cfg.mode = EPD_UI_NIGHT;
-	r.cfg.gc_interval = 1;
-	poke(&r, 0, 0);
-	CHECK_EQ(frame(&r, 1000), 1);
-	EXPECT_REQ(&r, 0, 0, W, H, EPD_MODE_NIGHT_GC, 0x1000, 1);
-	poke(&r, 0, 0);
-	CHECK_EQ(frame(&r, 1500), 1);
-	EXPECT_REQ(&r, 0, 0, 8, 1, 15, 0x1000, 0);
-	poke(&r, 0, 0);
-	CHECK_EQ(frame(&r, 2000), 1);
-	EXPECT_REQ(&r, 0, 0, 8, 1, EPD_MODE_NIGHT_GC, 0x1000, 1);
-	CHECK_EQ(epd_ui_flash(&r.ui, 3000), 0);
-	CHECK_EQ(step(&r, 3000, &wait), EPD_UI_SEND);
-	EXPECT_REQ(&r, 0, 0, W, H, EPD_MODE_NIGHT_GC, 0x1000, 1);
-	epd_ui_release(&r.ui);
-}
-
-TEST(ui_night_gc_leaves_the_other_modes_on_gc16)
-{
-	struct ui_rig r;
-	u64 wait = 0;
-	int m;
-
-	for (m = 0; m < EPD_UI_NMODES; m++) {
-		if (m == EPD_UI_NIGHT)
-			continue;
-		ui_rig_init(&r, m);
-		r.cfg.night_gc = true;
-		CHECK_EQ(frame(&r, 0), 1);
-		EXPECT_REQ(&r, 0, 0, W, H, 2, 0x1000, 1);
-		CHECK_EQ(epd_ui_flash(&r.ui, 1000), 0);
-		CHECK_EQ(step(&r, 1000, &wait), EPD_UI_SEND);
-		EXPECT_REQ(&r, 0, 0, W, H, 2, 0x1000, 1);
-		epd_ui_release(&r.ui);
-	}
-}
-
 static bool covered(const struct ui_rig *r, u32 x, u32 y)
 {
 	int i;

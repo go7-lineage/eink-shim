@@ -79,21 +79,6 @@ TEST(policy_gc16_without_flag_8_is_fenced_from_du_and_a2)
 	EXPECT(apply(&p, GC16, 0, 8), GC16, true, true);
 }
 
-TEST(policy_night_gc_is_fenced_like_gc16)
-{
-	struct epd_policy p;
-
-	epd_policy_init(&p);
-	apply(&p, EPD_MODE_NIGHT_GC, 1, 0);
-	EXPECT(apply(&p, A2, 0, 0), DU, true, true);
-	EXPECT(apply(&p, EPD_MODE_NIGHT_GC, 1, 0), EPD_MODE_NIGHT_GC, true, true);
-	EXPECT(apply(&p, DU, 0, 0), DU, false, true);
-
-	epd_policy_init(&p);
-	apply(&p, EPD_MODE_NIGHT_GC, 1, 8);
-	EXPECT(apply(&p, A2, 0, 0), DU, true, false);
-}
-
 TEST(policy_auto_counts_as_gc16)
 {
 	struct epd_policy p;

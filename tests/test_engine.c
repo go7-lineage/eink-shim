@@ -637,22 +637,6 @@ TEST(engine_submit_rejects_bad_requests)
 	rig_free(&r);
 }
 
-TEST(engine_night_gc_drives_slot_8)
-{
-	struct rig r;
-
-	rig_init(&r);
-	CHECK(fixture_frames(8, 0) != fixture_frames(2, 0));
-	CHECK_EQ(epd_engine_mode_frames(r.e, EPD_MODE_NIGHT_GC, true), (int)fixture_frames(8, 0));
-	fill(&r, 6);
-	CHECK_EQ(submit(&r, 0, 0, 8, 1, EPD_MODE_NIGHT_GC, true, 1), 0);
-	CHECK_EQ(epd_engine_tick(r.e, r.frame), 1);
-	CHECK_EQ(drive_at(&r, 0, 0), fixture_drive(8, 0, 0, 12, 0));
-	CHECK_EQ(run(&r), (int)fixture_frames(8, 0) - 1);
-	CHECK_EQ(r.ndone, 1);
-	rig_free(&r);
-}
-
 TEST(engine_mode_14_is_built_in)
 {
 	static const u8 want[30] = { 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1,

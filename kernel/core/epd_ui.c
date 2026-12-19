@@ -40,11 +40,6 @@ static const struct ui_mode ui_a2_dither = { "a2", 4, 0x2000, false, false };
 #define UI_GC_WF	2
 #define UI_GC_FLAG	0x1000
 
-static int ui_gc_wf(const struct epd_ui_cfg *cfg)
-{
-	return cfg->night_gc && cfg->mode == EPD_UI_NIGHT ? EPD_MODE_NIGHT_GC : UI_GC_WF;
-}
-
 int epd_ui_mode_by_name(const char *name)
 {
 	int i;
@@ -460,9 +455,9 @@ static int ui_frame(struct epd_ui *u, const struct epd_ui_cfg *cfg, bool changed
 		n = 1;
 		if (d.mode_changed || u->flash_pending) {
 			ui_full_shown(u, now);
-			ui_upd(out, 0, 0, u->w, u->h, ui_gc_wf(cfg), UI_GC_FLAG, true, marker);
+			ui_upd(out, 0, 0, u->w, u->h, UI_GC_WF, UI_GC_FLAG, true, marker);
 		} else {
-			n = ui_send(u, u->dirty, u->rows, ui_gc_wf(cfg), UI_GC_FLAG, true, marker, out);
+			n = ui_send(u, u->dirty, u->rows, UI_GC_WF, UI_GC_FLAG, true, marker, out);
 			ui_gc16_shown(u);
 		}
 		ui_spans_merge(u->h, u->burst, u->rows);
@@ -510,13 +505,13 @@ enum epd_ui_step epd_ui_step(struct epd_ui *u, const struct epd_ui_cfg *cfg, u64
 
 	*n = 0;
 	if (flash) {
-		wf = ui_gc_wf(cfg);
+		wf = UI_GC_WF;
 		flag = UI_GC_FLAG;
 		quiet = UI_FLASH_QUIET_MS;
 		a = NULL;
 		b = NULL;
 	} else if (u->gc_pending || u->big_pending) {
-		wf = ui_gc_wf(cfg);
+		wf = UI_GC_WF;
 		flag = UI_GC_FLAG;
 		quiet = u->big_pending && u->burst_frames > UI_BIG_MAX_FRAMES ? UI_MOTION_QUIET_MS : UI_BIG_QUIET_MS;
 		a = u->dirty;

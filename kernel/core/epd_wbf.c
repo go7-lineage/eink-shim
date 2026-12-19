@@ -224,11 +224,6 @@ int epd_mode_slot(u8 mode_version, int onyx_mode)
 
 	if (onyx_mode == 14)
 		return 0;
-	if (onyx_mode == EPD_MODE_NIGHT_GC) {
-		if (mode_version == 0x58)
-			return 8;
-		onyx_mode = EPD_MODE_GC16;
-	}
 	for (i = 0; i < ARRAY_SIZE(wf_trans_info); i++)
 		if (wf_trans_info[i][0] == mode_version)
 			row = wf_trans_info[i];

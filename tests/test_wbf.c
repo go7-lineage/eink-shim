@@ -435,16 +435,13 @@ TEST(wbf_mode_slot)
 	for (m = 0; m < 17; m++)
 		CHECK_EQ(epd_mode_slot(FIX_VERSION, m), go7[m]);
 	CHECK_EQ(epd_mode_slot(FIX_VERSION, 17), 0xff);
-	CHECK_EQ(epd_mode_slot(FIX_VERSION, EPD_MODE_NIGHT_GC), 8);
-	CHECK_EQ(epd_mode_slot(25, EPD_MODE_NIGHT_GC), 2);
-	CHECK_EQ(epd_mode_slot(0, EPD_MODE_NIGHT_GC), 2);
 	CHECK_EQ(epd_mode_slot(FIX_VERSION, -1), 0xff);
 	CHECK_EQ(epd_mode_slot(FIX_VERSION, 0xff), 0xff);
 	CHECK_EQ(epd_mode_slot(0, 7), 7);
 	CHECK_EQ(epd_mode_slot(0, 14), 0);
 	CHECK_EQ(epd_mode_slot(25, 15), 9);
 	CHECK(epd_mode_is_regal(5) && epd_mode_is_regal(15) && epd_mode_is_regal(16));
-	CHECK(!epd_mode_is_regal(2) && !epd_mode_is_regal(4) && !epd_mode_is_regal(EPD_MODE_NIGHT_GC));
+	CHECK(!epd_mode_is_regal(2) && !epd_mode_is_regal(4));
 	CHECK_EQ(epd_mode_edge_level(5), 15);
 	CHECK_EQ(epd_mode_edge_level(16), 15);
 	CHECK_EQ(epd_mode_edge_level(15), 0);
