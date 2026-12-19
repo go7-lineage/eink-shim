@@ -72,7 +72,8 @@ struct onyx_epd {
 	struct epd_sleep sleep;
 
 	struct epd_stat { u32 last, max; u64 sum, n; } st_tick, st_copy, st_commit, st_link, st_power, st_first;
-	struct epd_stat st_period;
+	struct epd_stat st_period, st_stream;
+	u64 late;
 	u64 t_start;
 	int tick_cpu;
 
@@ -88,6 +89,8 @@ struct onyx_epd {
 	struct drm_client_buffer *buf[EPD_NBUF];
 	void *buf_vaddr[EPD_NBUF];
 	u8 *buf_rows[EPD_NBUF];
+	bool buf_more[EPD_NBUF];
+	bool prev_more;
 	u32 *frame;
 
 	struct task_struct *out_thread;
@@ -160,7 +163,7 @@ void epd_link_off_work(struct work_struct *w);
 void epd_link_hint(struct onyx_epd *p);
 bool epd_out_idle(struct onyx_epd *p);
 void epd_out_drain(struct onyx_epd *p);
-void epd_queue_frame(struct onyx_epd *p, const u8 *rows);
+void epd_queue_frame(struct onyx_epd *p, const u8 *rows, bool more);
 int epd_out_thread(void *data);
 
 const u8 *epd_fb_cached(struct onyx_epd *p, struct drm_framebuffer *fb);

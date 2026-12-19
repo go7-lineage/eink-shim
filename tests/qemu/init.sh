@@ -316,7 +316,10 @@ for m in 2 4 1 5 2 16 15 14 2 4 4 1 2 5 2 3 2; do
 done
 log "modes: $(fake)"
 period() { sed -n "s/.* period \([0-9]*\)\/\([0-9]*\)\/.*/\\$1/p" $S/status; }
+grep -q ' in update [0-9]*/[0-9]*/[0-9]*, late [0-9]* (over 2 ms)$' $S/status || fail "no late-frame count: $(grep ' period ' $S/status)"
+[ "$(sed -n 's/.* in update [0-9]*\/\([0-9]*\)\/.*/\1/p' $S/status)" -ge 11700 ] || fail "frame period inside updates: $(grep ' period ' $S/status)"
 [ "$(period 2)" -ge 11700 ] || fail "average frame period $(period 2) us, want the waveform's 85 Hz"
+log "frame timing:$(grep ' period ' $S/status)"
 echo 20000 > /sys/module/onyx_epd/parameters/frame_us || fail "frame_us 20000"
 pattern black 14
 [ "$(period 1)" -ge 20000 ] || fail "frame period $(period 1) us with frame_us 20000"

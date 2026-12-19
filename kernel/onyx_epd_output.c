@@ -107,7 +107,8 @@ static void epd_copy_frame(struct onyx_epd *p, int f, const u32 *src, const u8 *
 	epd_stat(&p->st_copy, t0);
 }
 
-void epd_queue_frame(struct onyx_epd *p, const u8 *rows)
+/* more: the update goes on after this frame */
+void epd_queue_frame(struct onyx_epd *p, const u8 *rows, bool more)
 {
 	int f;
 
@@ -121,6 +122,7 @@ void epd_queue_frame(struct onyx_epd *p, const u8 *rows)
 		return;
 	epd_copy_frame(p, f, p->frame, rows);
 	spin_lock(&p->out_lock);
+	p->buf_more[f] = more;
 	epd_ring_end_fill(&p->ring);
 	spin_unlock(&p->out_lock);
 	wake_up(&p->out_wq);
@@ -128,11 +130,17 @@ void epd_queue_frame(struct onyx_epd *p, const u8 *rows)
 
 #define EPD_FRAME_MAX_NS	(100 * NSEC_PER_MSEC)
 #define EPD_PRIME_GAP_MS	100
+/* a frame that starts this much later than due after a frame of the same update counts as late */
+#define EPD_LATE_NS		(2 * NSEC_PER_MSEC)
 
-static void epd_pace(struct onyx_epd *p)
+/* stream: the frame before this one was not the last of its update */
+static void epd_pace(struct onyx_epd *p, bool stream)
 {
 	u64 period = READ_ONCE(frame_us) ? (u64)READ_ONCE(frame_us) * NSEC_PER_USEC : READ_ONCE(p->frame_ns);
-	u64 now = ktime_get_ns(), due = p->t_frame + min_t(u64, period, EPD_FRAME_MAX_NS);
+	u64 now = ktime_get_ns(), due;
+
+	period = min_t(u64, period, EPD_FRAME_MAX_NS);
+	due = p->t_frame + period;
 
 	if (p->t_frame && now < due) {
 		unsigned long us = (unsigned long)div_u64(due - now, NSEC_PER_USEC);
@@ -142,6 +150,11 @@ static void epd_pace(struct onyx_epd *p)
 	}
 	if (p->t_frame && now - p->t_frame < EPD_FRAME_MAX_NS)
 		epd_stat(&p->st_period, p->t_frame);
+	if (p->t_frame && stream) {
+		epd_stat(&p->st_stream, p->t_frame);
+		if (now > due + EPD_LATE_NS)
+			p->late++;
+	}
 	p->t_frame = now;
 }
 
@@ -162,16 +175,18 @@ int epd_out_thread(void *data)
 	while (!kthread_should_stop()) {
 		struct drm_mode_set *ms;
 		u64 t0, t_start;
-		bool up, null;
+		bool up, null, more;
 		int c;
 
 		wait_event_interruptible(p->out_wq, epd_out_has_work(p));
 		spin_lock(&p->out_lock);
 		c = epd_ring_take(&p->ring, READ_ONCE(p->link_on), &null);
+		more = c >= 0 && !null && p->buf_more[c];
 		spin_unlock(&p->out_lock);
 		if (c < 0)
 			continue;
 		if (READ_ONCE(p->suspended)) {
+			p->prev_more = false;
 			spin_lock(&p->out_lock);
 			epd_ring_done(&p->ring);
 			spin_unlock(&p->out_lock);
@@ -186,8 +201,9 @@ int epd_out_thread(void *data)
 				epd_link_off(p);
 				msleep(EPD_PRIME_GAP_MS);
 			}
-			epd_pace(p);
+			epd_pace(p, p->prev_more);
 		}
+		p->prev_more = more;
 
 		mutex_lock(&p->client.modeset_mutex);
 		drm_client_for_each_modeset(ms, &p->client)

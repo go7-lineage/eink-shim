@@ -77,7 +77,9 @@ static ssize_t status_show(struct device *dev, struct device_attribute *attr, ch
 	n += epd_emit_stat(buf, n, "link up", &p->st_link, ",");
 	n += epd_emit_stat(buf, n, "power up", &p->st_power, ",");
 	n += epd_emit_stat(buf, n, "first frame", &p->st_first, ",");
-	n += epd_emit_stat(buf, n, "period", &p->st_period, "\n");
+	n += epd_emit_stat(buf, n, "period", &p->st_period, ",");
+	n += epd_emit_stat(buf, n, "in update", &p->st_stream, ",");
+	n += sysfs_emit_at(buf, n, " late %llu (over 2 ms)\n", p->late);
 	n += sysfs_emit_at(buf, n, "engine busy %d, queued %d, link %d, ", busy, queued, READ_ONCE(p->link_on));
 	n += sysfs_emit_at(buf, n, "buffers shown %d inflight %d pending %d filling %d, link request %d\n",
 			   ring.shown, ring.inflight, ring.pending, ring.filling, ring.link_req);

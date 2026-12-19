@@ -108,7 +108,7 @@ static int epd_thread(void *data)
 			p->frame_ready = ret == 1;
 			mutex_unlock(&p->lock);
 			if (ret == 1)
-				epd_queue_frame(p, epd_engine_rows(p->eng));
+				epd_queue_frame(p, epd_engine_rows(p->eng), busy);
 			mutex_lock(&p->lock);
 			p->frame_ready = false;
 		}
