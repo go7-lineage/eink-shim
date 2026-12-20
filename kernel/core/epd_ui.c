@@ -37,7 +37,6 @@ static const struct ui_mode ui_modes[EPD_UI_NMODES] = {
 
 static const struct ui_mode ui_a2 = { "a2", 4, 0, false, false };
 static const struct ui_mode ui_a2_dither = { "a2", 4, 0x2000, false, false };
-static const struct ui_mode ui_night_normal = { "night", 255, 0, true, true };
 
 #define UI_GC_WF	2
 #define UI_GC_FLAG	0x1000
@@ -60,11 +59,6 @@ const char *epd_ui_mode_name(int mode)
 static const struct ui_mode *ui_mode(int mode)
 {
 	return &ui_modes[mode >= 0 && mode < EPD_UI_NMODES ? mode : EPD_UI_SPEED];
-}
-
-static const struct ui_mode *ui_cfg_mode(const struct epd_ui_cfg *cfg)
-{
-	return cfg->night_normal && cfg->mode == EPD_UI_NIGHT ? &ui_night_normal : ui_mode(cfg->mode);
 }
 
 bool epd_ui_mode_inverted(int mode)
@@ -455,7 +449,7 @@ static int ui_send(const struct epd_ui *u, const struct epd_ui_span *a, const st
 static int ui_frame(struct epd_ui *u, const struct epd_ui_cfg *cfg, bool changed, u64 now,
 		    struct epd_request *out, int *cut)
 {
-	const struct ui_mode *m = ui_cfg_mode(cfg);
+	const struct ui_mode *m = ui_mode(cfg->mode);
 	struct ui_decision d;
 	bool jump = m->debounced && !cfg->burst_a2;
 	int marker, n, i;

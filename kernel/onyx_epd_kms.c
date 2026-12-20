@@ -37,10 +37,6 @@ static bool burst_a2;
 module_param(burst_a2, bool, 0644);
 MODULE_PARM_DESC(burst_a2, "Normal/Regal/Night: draw animations with fast A2 frames and a redraw after, as before, instead of jumps with the mode's waveform");
 
-static bool night_normal;
-module_param(night_normal, bool, 0644);
-MODULE_PARM_DESC(night_normal, "Night: draw changes with GC16 as Normal does, instead of night Regal");
-
 static bool compare_thread = true;
 module_param(compare_thread, bool, 0644);
 MODULE_PARM_DESC(compare_thread, "compare each frame on the driver's input thread instead of inside the display commit");
@@ -101,7 +97,6 @@ static void epd_take_frame(struct onyx_epd *p, struct drm_framebuffer *fb, const
 	p->ui_cfg.fast_dither = READ_ONCE(fast_dither);
 	p->ui_cfg.burst_a2 = READ_ONCE(burst_a2);
 	p->ui_cfg.grey_dither = READ_ONCE(epd_param_grey_dither);
-	p->ui_cfg.night_normal = READ_ONCE(night_normal);
 	n = epd_ui_frame_grey(&p->ui, &p->ui_cfg, vaddr, fb->pitches[0], len, p->pl.in, EPD_W, epd_fb_bgr(fb), p->lut,
 			      epd_now_ms(), r, &cut);
 	p->ui_us_last = div_u64(ktime_get_ns() - t0, 1000);
