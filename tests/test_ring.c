@@ -175,15 +175,15 @@ TEST(ring_random_interleavings_keep_roles_apart)
 #define LATE	2000000ull
 
 /* n frames of one update, each going out delay(i) after it was due (or at once if due has passed) */
-static u64 pace_run(struct epd_pacer *s, int n, bool deadline, u64 now, u64 (*delay)(int))
+static u64 pace_run(struct epd_pacer *s, int n, u64 now, u64 (*delay)(int))
 {
 	int i;
 
 	for (i = 0; i < n; i++) {
-		u64 due = epd_pacer_due(s, PERIOD, i > 0, deadline);
+		u64 due = epd_pacer_due(s, PERIOD, i > 0);
 
 		now = (due > now ? due : now) + delay(i);
-		epd_pacer_sent(s, due, now, deadline, LATE);
+		epd_pacer_sent(s, due, now, LATE);
 	}
 	return now;
 }
@@ -203,17 +203,8 @@ TEST(pacer_sends_the_first_frame_at_once)
 {
 	struct epd_pacer s = { 0, 0 };
 
-	CHECK_EQ(epd_pacer_due(&s, PERIOD, false, true), 0);
-	CHECK_EQ(epd_pacer_due(&s, PERIOD, true, false), 0);
-}
-
-TEST(pacer_from_wake_up_drifts_by_the_wake_delay)
-{
-	struct epd_pacer s = { 0, 0 };
-	u64 t0 = 1000000000, end;
-
-	end = pace_run(&s, 1001, false, t0, wake_400us);
-	CHECK_EQ(end - t0, 1000 * (PERIOD + 400000) + 400000);
+	CHECK_EQ(epd_pacer_due(&s, PERIOD, false), 0);
+	CHECK_EQ(epd_pacer_due(&s, PERIOD, true), 0);
 }
 
 TEST(pacer_on_deadlines_keeps_the_rate)
@@ -221,10 +212,10 @@ TEST(pacer_on_deadlines_keeps_the_rate)
 	struct epd_pacer s = { 0, 0 };
 	u64 t0 = 1000000000, end;
 
-	end = pace_run(&s, 1001, true, t0, wake_400us);
+	end = pace_run(&s, 1001, t0, wake_400us);
 	CHECK_EQ(end - t0, 1000 * PERIOD + 2 * 400000);
 	memset(&s, 0, sizeof(s));
-	end = pace_run(&s, 1001, true, t0, wake_jitter);
+	end = pace_run(&s, 1001, t0, wake_jitter);
 	CHECK(end - t0 >= 1000 * PERIOD && end - t0 <= 1000 * PERIOD + 1500000);
 }
 
@@ -233,13 +224,13 @@ TEST(pacer_does_not_catch_up_after_a_late_frame)
 	struct epd_pacer s = { 0, 0 };
 	u64 due;
 
-	epd_pacer_sent(&s, 0, 1000000000, true, LATE);
-	due = epd_pacer_due(&s, PERIOD, true, true);
+	epd_pacer_sent(&s, 0, 1000000000, LATE);
+	due = epd_pacer_due(&s, PERIOD, true);
 	CHECK_EQ(due, 1000000000 + PERIOD);
-	epd_pacer_sent(&s, due, due + 1500000, true, LATE);
-	CHECK_EQ(epd_pacer_due(&s, PERIOD, true, true), due + PERIOD);
-	epd_pacer_sent(&s, due + PERIOD, due + PERIOD + 10000000, true, LATE);
-	CHECK_EQ(epd_pacer_due(&s, PERIOD, true, true), due + 2 * PERIOD + 10000000);
+	epd_pacer_sent(&s, due, due + 1500000, LATE);
+	CHECK_EQ(epd_pacer_due(&s, PERIOD, true), due + PERIOD);
+	epd_pacer_sent(&s, due + PERIOD, due + PERIOD + 10000000, LATE);
+	CHECK_EQ(epd_pacer_due(&s, PERIOD, true), due + 2 * PERIOD + 10000000);
 }
 
 TEST(pacer_times_a_new_update_from_the_frame_before)
@@ -247,9 +238,9 @@ TEST(pacer_times_a_new_update_from_the_frame_before)
 	struct epd_pacer s = { 0, 0 };
 	u64 due;
 
-	epd_pacer_sent(&s, 0, 1000000000, true, LATE);
-	due = epd_pacer_due(&s, PERIOD, true, true);
-	epd_pacer_sent(&s, due, due + 900000, true, LATE);
-	CHECK_EQ(epd_pacer_due(&s, PERIOD, false, true), due + 900000 + PERIOD);
-	CHECK_EQ(epd_pacer_due(&s, PERIOD, true, false), due + 900000 + PERIOD);
+	epd_pacer_sent(&s, 0, 1000000000, LATE);
+	due = epd_pacer_due(&s, PERIOD, true);
+	epd_pacer_sent(&s, due, due + 900000, LATE);
+	CHECK_EQ(epd_pacer_due(&s, PERIOD, false), due + 900000 + PERIOD);
+	CHECK_EQ(epd_pacer_due(&s, PERIOD, true), due + PERIOD);
 }

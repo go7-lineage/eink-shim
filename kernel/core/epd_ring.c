@@ -73,20 +73,20 @@ void epd_ring_done(struct epd_ring *r)
 }
 
 /*
- * When the next frame is due. On deadlines, a frame of a running update (stream) is due a period after the one
- * before was due, so the time it took to wake up doesn't add up from frame to frame; otherwise, and with deadline
- * off, a period after the one before went out.
+ * When the next frame is due. A frame of a running update (stream) is due a period after the one before was due,
+ * so the time it took to wake up doesn't add up from frame to frame; the first frame of an update a period after
+ * the one before went out.
  */
-u64 epd_pacer_due(const struct epd_pacer *s, u64 period, bool stream, bool deadline)
+u64 epd_pacer_due(const struct epd_pacer *s, u64 period, bool stream)
 {
 	if (!s->sent)
 		return 0;
-	return (deadline && stream ? s->due : s->sent) + period;
+	return (stream ? s->due : s->sent) + period;
 }
 
 /* a frame went out at now: more than late_ns past due, the deadlines start again from now instead of catching up */
-void epd_pacer_sent(struct epd_pacer *s, u64 due, u64 now, bool deadline, u64 late_ns)
+void epd_pacer_sent(struct epd_pacer *s, u64 due, u64 now, u64 late_ns)
 {
-	s->due = deadline && due && now <= due + late_ns ? due : now;
+	s->due = due && now <= due + late_ns ? due : now;
 	s->sent = now;
 }

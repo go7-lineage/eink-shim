@@ -333,14 +333,14 @@ grep -q ' in update [0-9]*/[0-9]*/[0-9]*, late [0-9]* (over 2 ms) of [0-9]* fram
 [ "$(sed -n 's/.* in update [0-9]*\/\([0-9]*\)\/.*/\1/p' $S/status)" -ge 11700 ] || fail "frame period inside updates: $(grep ' period ' $S/status)"
 [ "$(period 2)" -ge 11700 ] || fail "average frame period $(period 2) us, want the waveform's 85 Hz"
 log "frame timing:$(grep ' period ' $S/status)"
-[ "$(cat /sys/module/onyx_epd/parameters/pace_deadline)" = Y ] || fail "pace_deadline default: $(cat /sys/module/onyx_epd/parameters/pace_deadline)"
-echo 0 > /sys/module/onyx_epd/parameters/pace_deadline || fail "pace_deadline 0"
+# frames and their total time inside updates; on deadlines one frame can be up to 2 ms short, the average can't
+stream() { sed -n "s/.* of \([0-9]*\) frames, \([0-9]*\) us$/\\$1/p" $S/status; }
+n0=$(stream 1) t0=$(stream 2)
 echo 20000 > /sys/module/onyx_epd/parameters/frame_us || fail "frame_us 20000"
 pattern black 14
-[ "$(period 1)" -ge 20000 ] || fail "frame period $(period 1) us with frame_us 20000"
+n1=$(stream 1) t1=$(stream 2)
+[ "$n1" -gt "$n0" ] && [ $(((t1 - t0) / (n1 - n0))) -ge 19900 ] || fail "frame period with frame_us 20000: $(((t1 - t0) / (n1 - n0 + (n1 == n0)))) us over $((n1 - n0)) frames"
 echo 0 > /sys/module/onyx_epd/parameters/frame_us || fail "frame_us 0"
-echo 1 > /sys/module/onyx_epd/parameters/pace_deadline || fail "pace_deadline 1"
-pattern white 14
 [ "$(cat /sys/module/onyx_epd/parameters/a2_repeat)" = Y ] || fail "a2_repeat default: $(cat /sys/module/onyx_epd/parameters/a2_repeat)"
 [ "$(cat /sys/module/onyx_epd/parameters/y1_ordered)" = Y ] || fail "y1_ordered default: $(cat /sys/module/onyx_epd/parameters/y1_ordered)"
 [ "$(cat /sys/module/onyx_epd/parameters/y1_dither)" = 2 ] || fail "y1_dither default: $(cat /sys/module/onyx_epd/parameters/y1_dither)"

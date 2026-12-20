@@ -25,7 +25,7 @@ struct epd_pacer {
 	u64 sent, due;
 };
 
-u64 epd_pacer_due(const struct epd_pacer *s, u64 period, bool stream, bool deadline);
-void epd_pacer_sent(struct epd_pacer *s, u64 due, u64 now, bool deadline, u64 late_ns);
+u64 epd_pacer_due(const struct epd_pacer *s, u64 period, bool stream);
+void epd_pacer_sent(struct epd_pacer *s, u64 due, u64 now, u64 late_ns);
 
 #endif
