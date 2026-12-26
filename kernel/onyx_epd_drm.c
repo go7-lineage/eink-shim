@@ -70,22 +70,6 @@ static void epd_thread_place(struct task_struct *t)
 	free_cpumask_var(big);
 }
 
-static void epd_in_place(struct task_struct *t)
-{
-	struct sched_attr attr = {
-		.size = sizeof(attr),
-		.sched_policy = SCHED_NORMAL,
-		.sched_flags = SCHED_FLAG_UTIL_CLAMP_MIN,
-	};
-	unsigned long cap = ULONG_MAX;
-	int cpu;
-
-	for_each_possible_cpu(cpu)
-		cap = min(cap, arch_scale_cpu_capacity(cpu));
-	attr.sched_util_min = (u32)(cap / 2);
-	sched_setattr_nocheck(t, &attr);
-}
-
 static int epd_thread(void *data)
 {
 	struct onyx_epd *p = data;
@@ -228,7 +212,7 @@ static bool epd_hold(struct onyx_epd *p, unsigned int wait_ms, const char *why)
 		engine = p->eng && epd_engine_busy(p->eng);
 		queued = p->pl.q.n;
 		out = p->frame_ready || !epd_out_idle(p);
-		busy = engine || queued || out || READ_ONCE(p->in_fb);
+		busy = engine || queued || out;
 		if (!busy || !epd_output_ready(p) || ktime_after(ktime_get(), end)) {
 			WRITE_ONCE(p->suspended, true);
 			mutex_unlock(&p->lock);
@@ -291,7 +275,6 @@ static int epd_reboot_notify(struct notifier_block *nb, unsigned long action, vo
 	struct epd_request r;
 	bool drawn = false;
 
-	epd_in_flush(p);
 	mutex_lock(&p->in_lock);
 	if (p->poweroff_fw && epd_output_ready(p)) {
 		epd_ui_gc_request(&r, EPD_W, EPD_H);
@@ -414,7 +397,6 @@ static int onyx_epd_probe(struct platform_device *pdev)
 	mutex_init(&p->power_lock);
 	init_waitqueue_head(&p->wq);
 	init_waitqueue_head(&p->out_wq);
-	init_waitqueue_head(&p->in_wq);
 	spin_lock_init(&p->out_lock);
 	epd_ring_init(&p->ring);
 	INIT_DELAYED_WORK(&p->power_off, epd_power_off_work);
@@ -496,14 +478,6 @@ static int onyx_epd_probe(struct platform_device *pdev)
 		goto err_ws;
 	}
 	epd_thread_place(p->thread);
-	p->in_thread = kthread_run(epd_in_thread, p, "onyx-epd-in");
-	if (IS_ERR(p->in_thread)) {
-		ret = PTR_ERR(p->in_thread);
-		kthread_stop(p->thread);
-		kthread_stop(p->out_thread);
-		goto err_ws;
-	}
-	epd_in_place(p->in_thread);
 
 	p->cls = class_create("sepdc");
 	if (IS_ERR(p->cls)) {
@@ -539,7 +513,6 @@ err_sysdev:
 err_cls:
 	class_destroy(p->cls);
 err_thread:
-	kthread_stop(p->in_thread);
 	kthread_stop(p->thread);
 	kthread_stop(p->out_thread);
 err_ws:
@@ -560,7 +533,6 @@ static void onyx_epd_remove(struct platform_device *pdev)
 	cancel_delayed_work_sync(&p->setup);
 	cancel_delayed_work_sync(&p->ui_work);
 	epd_temp_stop(p);
-	kthread_stop(p->in_thread);
 	kthread_stop(p->thread);
 	kthread_stop(p->out_thread);
 	cancel_work_sync(&p->power_hint);
