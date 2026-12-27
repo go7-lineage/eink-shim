@@ -214,7 +214,7 @@ void epd_regal_aa_mark(const u8 *levels, size_t stride, u32 w, u32 h, u8 *mark)
 		u8 *m = mark + (size_t)y * w;
 
 		for (x = 0; x < w; x++)
-			m[x] = (r0[x] < 15) | (r1[x] < 15) | (r2[x] < 15);
+			m[x] = r0[x] < 15 || r1[x] < 15 || r2[x] < 15;
 		{
 			u8 left = 0, cur;
 
@@ -225,7 +225,7 @@ void epd_regal_aa_mark(const u8 *levels, size_t stride, u32 w, u32 h, u8 *mark)
 			}
 		}
 		for (x = 0; x < w; x++)
-			m[x] = (u8)(m[x] & (r1[x] == 15));
+			m[x] = m[x] && r1[x] == 15;
 	}
 }
 
