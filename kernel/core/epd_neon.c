@@ -505,13 +505,10 @@ u32 epd_grey_diff_row_neon(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *g
 			g = vqtbx4q_u8(g, t[3], i);
 		}
 		if (d64) {
-			const uint8x16_t d = vld1q_u8(d64 + (x & 63));
-			const uint16x8_t dl = vmulq_n_u16(vaddl_u8(vget_low_u8(g), vget_low_u8(d)), 241);
-			const uint16x8_t dh = vmulq_n_u16(vaddl_u8(vget_high_u8(g), vget_high_u8(d)), 241);
-			const uint8x16_t lv = vcombine_u8(vmovn_u16(vshrq_n_u16(dl, 12)),
-							  vmovn_u16(vshrq_n_u16(dh, 12)));
-			const uint8x16_t in = vandq_u8(vcgeq_u8(g, vdupq_n_u8(EPD_DITHER16_LO)),
-						       vcltq_u8(g, vdupq_n_u8(EPD_DITHER16_HI)));
+			const uint8x16_t v = vaddq_u8(g, vld1q_u8(d64 + (x & 63)));
+			const uint8x16_t lv = vshrq_n_u8(vsubq_u8(v, vshrq_n_u8(v, 4)), 4);
+			const uint8x16_t in = vcltq_u8(vsubq_u8(g, vdupq_n_u8(EPD_DITHER16_LO)),
+						       vdupq_n_u8(EPD_DITHER16_HI - EPD_DITHER16_LO));
 
 			g = vbslq_u8(in, vsliq_n_u8(lv, lv, 4), g);
 		}
