@@ -2,6 +2,7 @@
 #ifndef ONYX_EPD_DRV_H
 #define ONYX_EPD_DRV_H
 
+#include <linux/input.h>
 #include <linux/mutex.h>
 #include <linux/notifier.h>
 #include <linux/spinlock.h>
@@ -116,6 +117,8 @@ struct onyx_epd {
 	struct mutex power_lock;
 	struct delayed_work power_off;
 	struct work_struct power_hint;
+	struct work_struct hint_work;
+	struct input_handler input_handler;
 	struct delayed_work link_off;
 	struct delayed_work setup;
 	int tries;
@@ -154,6 +157,9 @@ void epd_power_off_later(struct onyx_epd *p);
 void epd_power_off_work(struct work_struct *w);
 void epd_power_hint(struct onyx_epd *p);
 void epd_power_hint_work(struct work_struct *w);
+void epd_input_hint_work(struct work_struct *w);
+int epd_input_hint_init(struct onyx_epd *p);
+void epd_input_hint_exit(struct onyx_epd *p);
 
 void epd_temp_init(struct onyx_epd *p);
 void epd_temp_start(struct onyx_epd *p);

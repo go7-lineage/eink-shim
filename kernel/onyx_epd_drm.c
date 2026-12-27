@@ -401,6 +401,7 @@ static int onyx_epd_probe(struct platform_device *pdev)
 	epd_ring_init(&p->ring);
 	INIT_DELAYED_WORK(&p->power_off, epd_power_off_work);
 	INIT_WORK(&p->power_hint, epd_power_hint_work);
+	INIT_WORK(&p->hint_work, epd_input_hint_work);
 	INIT_DELAYED_WORK(&p->link_off, epd_link_off_work);
 	INIT_DELAYED_WORK(&p->setup, epd_setup_work);
 	INIT_DELAYED_WORK(&p->ui_work, epd_ui_work);
@@ -497,13 +498,18 @@ static int onyx_epd_probe(struct platform_device *pdev)
 	ret = register_reboot_notifier(&p->reboot_nb);
 	if (ret)
 		goto err_pm;
-	ret = drm_dev_register(&p->drm, 0);
+	ret = epd_input_hint_init(p);
 	if (ret)
 		goto err_reboot;
+	ret = drm_dev_register(&p->drm, 0);
+	if (ret)
+		goto err_input;
 	schedule_delayed_work(&p->setup, 0);
 	epd_temp_start(p);
 	return 0;
 
+err_input:
+	epd_input_hint_exit(p);
 err_reboot:
 	unregister_reboot_notifier(&p->reboot_nb);
 err_pm:
@@ -525,6 +531,7 @@ static void onyx_epd_remove(struct platform_device *pdev)
 	struct onyx_epd *p = platform_get_drvdata(pdev);
 	int i;
 
+	epd_input_hint_exit(p);
 	unregister_reboot_notifier(&p->reboot_nb);
 	unregister_pm_notifier(&p->pm_nb);
 	device_unregister(p->sysdev);

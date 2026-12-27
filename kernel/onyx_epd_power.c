@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
+#include <linux/input.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/device.h>
 #include <linux/regulator/consumer.h>
+#include <linux/slab.h>
 
 #include <drm/drm_print.h>
 
@@ -16,6 +18,10 @@ MODULE_PARM_DESC(hv, "switch the panel rails on for updates");
 
 static unsigned int idle_ms = 500;
 module_param(idle_ms, uint, 0644);
+
+static bool input_hint = true;
+module_param(input_hint, bool, 0644);
+MODULE_PARM_DESC(input_hint, "switch DSI link and panel rails on when a finger or a page key goes down");
 
 static const char *const epd_rail_names[EPD_NRAILS] = { "v3p3", "display", "vcom" };
 
@@ -77,6 +83,89 @@ void epd_power_hint_work(struct work_struct *w)
 
 	epd_power_up(p);
 	epd_power_off_later(p);
+}
+
+void epd_input_hint_work(struct work_struct *w)
+{
+	struct onyx_epd *p = container_of(w, struct onyx_epd, hint_work);
+
+	if (!READ_ONCE(p->crtc_on))
+		return;
+	epd_link_hint(p);
+	epd_power_hint(p);
+}
+
+static void epd_input_event(struct input_handle *handle, unsigned int type, unsigned int code, int value)
+{
+	struct onyx_epd *p = handle->handler->private;
+
+	if (type == EV_KEY && value == 1 && READ_ONCE(input_hint))
+		queue_work(system_unbound_wq, &p->hint_work);
+}
+
+static int epd_input_connect(struct input_handler *handler, struct input_dev *dev,
+			     const struct input_device_id *id)
+{
+	struct input_handle *handle;
+	int ret;
+
+	handle = kzalloc(sizeof(*handle), GFP_KERNEL);
+	if (!handle)
+		return -ENOMEM;
+	handle->dev = dev;
+	handle->handler = handler;
+	handle->name = "onyx-epd";
+	ret = input_register_handle(handle);
+	if (ret)
+		goto err_free;
+	ret = input_open_device(handle);
+	if (ret)
+		goto err_unregister;
+	return 0;
+
+err_unregister:
+	input_unregister_handle(handle);
+err_free:
+	kfree(handle);
+	return ret;
+}
+
+static void epd_input_disconnect(struct input_handle *handle)
+{
+	input_close_device(handle);
+	input_unregister_handle(handle);
+	kfree(handle);
+}
+
+static const struct input_device_id epd_input_ids[] = {
+	{
+		.flags = INPUT_DEVICE_ID_MATCH_EVBIT | INPUT_DEVICE_ID_MATCH_KEYBIT,
+		.evbit = { BIT_MASK(EV_KEY) },
+		.keybit = { [BIT_WORD(BTN_TOUCH)] = BIT_MASK(BTN_TOUCH) },
+	},
+	{
+		.flags = INPUT_DEVICE_ID_MATCH_EVBIT | INPUT_DEVICE_ID_MATCH_KEYBIT,
+		.evbit = { BIT_MASK(EV_KEY) },
+		.keybit = { [BIT_WORD(KEY_VOLUMEDOWN)] = BIT_MASK(KEY_VOLUMEDOWN) },
+	},
+	{ }
+};
+
+int epd_input_hint_init(struct onyx_epd *p)
+{
+	p->input_handler.event = epd_input_event;
+	p->input_handler.connect = epd_input_connect;
+	p->input_handler.disconnect = epd_input_disconnect;
+	p->input_handler.name = "onyx-epd";
+	p->input_handler.id_table = epd_input_ids;
+	p->input_handler.private = p;
+	return input_register_handler(&p->input_handler);
+}
+
+void epd_input_hint_exit(struct onyx_epd *p)
+{
+	input_unregister_handler(&p->input_handler);
+	cancel_work_sync(&p->hint_work);
 }
 
 void epd_power_off_work(struct work_struct *w)
