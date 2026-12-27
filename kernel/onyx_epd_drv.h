@@ -5,6 +5,7 @@
 #include <linux/input.h>
 #include <linux/mutex.h>
 #include <linux/notifier.h>
+#include <linux/pm_qos.h>
 #include <linux/spinlock.h>
 #include <linux/wait.h>
 #include <linux/workqueue.h>
@@ -115,6 +116,7 @@ struct onyx_epd {
 	bool rail_on[EPD_NRAILS];
 	bool powered;
 	struct mutex power_lock;
+	struct pm_qos_request cpu_latency;
 	struct delayed_work power_off;
 	struct work_struct power_hint;
 	struct work_struct hint_work;

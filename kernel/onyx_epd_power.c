@@ -4,6 +4,7 @@
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/device.h>
+#include <linux/pm_qos.h>
 #include <linux/regulator/consumer.h>
 #include <linux/slab.h>
 
@@ -19,6 +20,10 @@ MODULE_PARM_DESC(hv, "switch the panel rails on for updates");
 static unsigned int idle_ms = 500;
 module_param(idle_ms, uint, 0644);
 
+static int cpu_latency_us = 100;
+module_param(cpu_latency_us, int, 0644);
+MODULE_PARM_DESC(cpu_latency_us, "while the panel rails are on, keep CPUs out of idle states that take longer than this to leave; 0 = no limit");
+
 static bool input_hint = true;
 module_param(input_hint, bool, 0644);
 MODULE_PARM_DESC(input_hint, "switch DSI link and panel rails on when a finger or a page key goes down");
@@ -28,6 +33,7 @@ static const char *const epd_rail_names[EPD_NRAILS] = { "v3p3", "display", "vcom
 void epd_power_up(struct onyx_epd *p)
 {
 	u64 t0 = ktime_get_ns();
+	s32 limit = READ_ONCE(cpu_latency_us);
 	int i;
 
 	cancel_delayed_work(&p->power_off);
@@ -35,6 +41,7 @@ void epd_power_up(struct onyx_epd *p)
 	if (p->powered || !hv || READ_ONCE(p->suspended))
 		goto out;
 	__pm_stay_awake(p->ws);
+	cpu_latency_qos_update_request(&p->cpu_latency, limit > 0 ? limit : PM_QOS_DEFAULT_VALUE);
 	for (i = 0; i < EPD_NRAILS; i++) {
 		if (!p->rail[i])
 			continue;
@@ -60,6 +67,7 @@ void epd_power_down(struct onyx_epd *p)
 			p->rail_on[i] = false;
 		}
 		WRITE_ONCE(p->powered, false);
+		cpu_latency_qos_update_request(&p->cpu_latency, PM_QOS_DEFAULT_VALUE);
 		__pm_relax(p->ws);
 	}
 	mutex_unlock(&p->power_lock);
@@ -214,6 +222,11 @@ static struct regulator *epd_supply(struct device *dev, const char *name)
 	return r;
 }
 
+static void epd_cpu_latency_remove(void *data)
+{
+	cpu_latency_qos_remove_request(data);
+}
+
 int epd_power_init(struct onyx_epd *p)
 {
 	struct device *dev = p->drm.dev;
@@ -225,5 +238,6 @@ int epd_power_init(struct onyx_epd *p)
 			return dev_err_probe(dev, PTR_ERR(p->rail[i]), "%s-supply\n", epd_rail_names[i]);
 	}
 	epd_set_vcom(p);
-	return 0;
+	cpu_latency_qos_add_request(&p->cpu_latency, PM_QOS_DEFAULT_VALUE);
+	return devm_add_action_or_reset(dev, epd_cpu_latency_remove, &p->cpu_latency);
 }
