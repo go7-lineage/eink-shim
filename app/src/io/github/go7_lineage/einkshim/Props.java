@@ -92,7 +92,7 @@ final class Props {
     }
 
     static int bigRedraw() {
-        return Math.max(0, SystemProperties.getInt(FULL, 50));
+        return Math.max(0, SystemProperties.getInt(FULL, 25));
     }
 
     static void setBigRedraw(Context c, int pct) {

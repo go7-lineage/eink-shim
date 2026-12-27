@@ -405,7 +405,7 @@ static int onyx_epd_probe(struct platform_device *pdev)
 	INIT_DELAYED_WORK(&p->setup, epd_setup_work);
 	INIT_DELAYED_WORK(&p->ui_work, epd_ui_work);
 	epd_temp_init(p);
-	p->ui_cfg = (struct epd_ui_cfg){ .mode = EPD_UI_NORMAL, .gc_interval = 20, .big_pct = 50, .a2cut = 3 };
+	p->ui_cfg = (struct epd_ui_cfg){ .mode = EPD_UI_NORMAL, .gc_interval = 20, .big_pct = 25, .a2cut = 3 };
 	p->levels = (struct epd_levels)EPD_LEVELS_IDENTITY;
 	p->cut = 3;
 
