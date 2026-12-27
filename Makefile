@@ -18,7 +18,7 @@ WARN := -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion -Wcast-
 	-Wdouble-promotion -Werror
 SAN := -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 INC := -I$(CORE_DIR) -Itests
-ALL_CFLAGS := -std=gnu11 $(CFLAGS) $(WARN) $(SAN) $(INC)
+ALL_CFLAGS := -std=gnu11 $(CFLAGS) $(WARN) $(SAN) $(INC) -DEPD_POISON
 
 FUZZ_CC ?= clang
 FUZZ_SECONDS ?= 60

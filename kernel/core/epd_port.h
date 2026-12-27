@@ -14,6 +14,12 @@ static inline void *epd_zalloc(size_t n)
 	return kvzalloc(n, GFP_KERNEL);
 }
 
+/* not zeroed */
+static inline void *epd_alloc(size_t n)
+{
+	return kvmalloc(n, GFP_KERNEL);
+}
+
 static inline void epd_free(void *p)
 {
 	kvfree(p);
@@ -47,6 +53,12 @@ typedef int64_t s64;
 static inline void *epd_zalloc(size_t n)
 {
 	return calloc(1, n ? n : 1);
+}
+
+/* not zeroed */
+static inline void *epd_alloc(size_t n)
+{
+	return malloc(n ? n : 1);
 }
 
 static inline void epd_free(void *p)

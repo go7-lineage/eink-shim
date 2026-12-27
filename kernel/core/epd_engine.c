@@ -37,11 +37,14 @@ struct epd_req {
 	struct epd_update upd;
 	u8 *target;		/* width x height, 4-bit target grey */
 	u8 *mask;		/* 1 = still to merge */
+	size_t target_size, mask_size;
 	u16 y0, y1, x0, x1;	/* part of the rect that still has mask set */
 	u64 wait[2];		/* LUTs this request waits for */
 	bool wait_any;		/* ran out of LUTs, retry when any finish */
 	u32 seq;
 };
+
+#define EPD_SPARES	4
 
 struct epd_engine {
 	struct epd_engine_cfg cfg;
@@ -73,6 +76,9 @@ struct epd_engine {
 	const u8 *cur[EPD_IDLE + 1];
 	int finished[EPD_NLUTS];
 	struct epd_lut done[EPD_NLUTS];
+	u8 *spare[EPD_SPARES];		/* buffers of finished requests, for the next ones */
+	size_t spare_size[EPD_SPARES];
+	size_t spare_total;
 };
 
 static bool lut_bit(const u64 *m, int i)
@@ -317,10 +323,64 @@ static struct epd_table *get_halo(struct epd_engine *e, const struct epd_update 
 	return (*ct)->drive[15 << 4 | 15] ? *ct : NULL;
 }
 
-static void req_free(struct epd_req *r)
+/* at least n bytes, not zeroed: the smallest kept buffer that is large enough, or a new one */
+static u8 *buf_get(struct epd_engine *e, size_t n, size_t *size)
 {
-	epd_free(r->target);
-	epd_free(r->mask);
+	int i, best = -1;
+	u8 *p;
+
+	for (i = 0; i < EPD_SPARES; i++)
+		if (e->spare[i] && e->spare_size[i] >= n && (best < 0 || e->spare_size[i] < e->spare_size[best]))
+			best = i;
+	if (best < 0) {
+		*size = n;
+		return epd_alloc(n);
+	}
+	p = e->spare[best];
+	*size = e->spare_size[best];
+	e->spare[best] = NULL;
+	e->spare_total -= *size;
+#ifdef EPD_POISON
+	memset(p, 0xa5, *size);
+#endif
+	return p;
+}
+
+/* keeps up to two planes' worth; a larger buffer pushes out the smallest kept one */
+static void buf_put(struct epd_engine *e, u8 *p, size_t size)
+{
+	size_t out = 0;
+	int i, slot = -1;
+
+	if (!p)
+		return;
+	for (i = 0; i < EPD_SPARES; i++) {
+		if (!e->spare[i]) {
+			slot = i;
+			break;
+		}
+		if (e->spare_size[i] < size && (slot < 0 || e->spare_size[i] < e->spare_size[slot]))
+			slot = i;
+	}
+	if (slot >= 0 && e->spare[slot])
+		out = e->spare_size[slot];
+	if (slot < 0 || e->spare_total - out + size > 2 * (size_t)e->w * e->h) {
+		epd_free(p);
+		return;
+	}
+	if (e->spare[slot]) {
+		e->spare_total -= out;
+		epd_free(e->spare[slot]);
+	}
+	e->spare[slot] = p;
+	e->spare_size[slot] = size;
+	e->spare_total += size;
+}
+
+static void req_free(struct epd_engine *e, struct epd_req *r)
+{
+	buf_put(e, r->target, r->target_size);
+	buf_put(e, r->mask, r->mask_size);
 	epd_free(r);
 }
 
@@ -793,7 +853,7 @@ static int merge(struct epd_engine *e, struct epd_req *r)
 	if (!ret && m.aa)
 		ret = get_table(e, u->mode, u->full, true, &m.aat);
 	if (ret) {
-		req_free(r);
+		req_free(e, r);
 		return ret;
 	}
 	if (u->mode == EPD_MODE_A2 && get_table(e, EPD_MODE_DU, true, false, &m.fallback))
@@ -840,7 +900,7 @@ static int merge(struct epd_engine *e, struct epd_req *r)
 	} else {
 		u32 marker = u->marker;
 
-		req_free(r);
+		req_free(e, r);
 		if (!m.c.n && !m.ca.n)
 			marker_complete(e, marker);
 	}
@@ -868,7 +928,7 @@ static void supersede(struct epd_engine *e, const struct epd_update *u)
 			u32 marker = o->marker;
 
 			*pp = w->next;
-			req_free(w);
+			req_free(e, w);
 			marker_complete(e, marker);
 			continue;
 		}
@@ -923,10 +983,10 @@ int epd_engine_submit(struct epd_engine *e, const struct epd_update *in, const u
 	if (!r)
 		return -ENOMEM;
 	r->upd = *u;
-	r->target = epd_zalloc(n);
-	r->mask = epd_zalloc(n);
+	r->target = buf_get(e, n, &r->target_size);
+	r->mask = buf_get(e, n, &r->mask_size);
 	if (!r->target || !r->mask) {
-		req_free(r);
+		req_free(e, r);
 		return -ENOMEM;
 	}
 	if (neon_merge(e))
@@ -1459,8 +1519,10 @@ void epd_engine_destroy(struct epd_engine *e)
 		return;
 	while ((r = e->wait_head)) {
 		e->wait_head = r->next;
-		req_free(r);
+		req_free(e, r);
 	}
+	for (i = 0; i < EPD_SPARES; i++)
+		epd_free(e->spare[i]);
 	for (i = 0; i < EPD_NLUTS; i++)
 		if (e->lut[i].active)
 			table_put(e->lut[i].table);
