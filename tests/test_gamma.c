@@ -165,6 +165,7 @@ TEST(lut_build_inverts_without_gamma)
 	CHECK(epd_lut_build(lut, &id, true));
 	for (i = 0; i < 256; i++)
 		CHECK_EQ(lut[i], 255 - i);
+	CHECK_MEM(lut, epd_lut_invert, sizeof(lut));
 }
 
 TEST(lut_build_gamma_only_is_the_gamma_table)

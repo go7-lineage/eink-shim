@@ -4,6 +4,7 @@
  */
 #include "epd_convert.h"
 #include "epd_engine.h"
+#include "epd_gamma.h"
 #include "epd_neon.h"
 #include "epd_row.h"
 #include "epd_tables.h"
@@ -472,10 +473,11 @@ u32 epd_grey_diff_row_neon(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *g
 {
 	const uint8x8_t k0 = vdup_n_u8(bgr ? 28 : 77), kg = vdup_n_u8(151), k2 = vdup_n_u8(bgr ? 77 : 28);
 	const uint8x16_t k64 = vdupq_n_u8(64);
+	const bool invert = gamma == epd_lut_invert;
 	uint8x16x4_t t[4];
 	u32 x;
 
-	if (gamma) {
+	if (gamma && !invert) {
 		t[0] = vld1q_u8_x4(gamma);
 		t[1] = vld1q_u8_x4(gamma + 64);
 		t[2] = vld1q_u8_x4(gamma + 128);
@@ -493,7 +495,9 @@ u32 epd_grey_diff_row_neon(const u8 *src, u8 *grey, u32 w, bool bgr, const u8 *g
 		lo = vmlal_u8(lo, vget_low_u8(p.val[2]), k2);
 		hi = vmlal_u8(hi, vget_high_u8(p.val[2]), k2);
 		g = vcombine_u8(vshrn_n_u16(lo, 8), vshrn_n_u16(hi, 8));
-		if (gamma) {
+		if (invert) {
+			g = vmvnq_u8(g);
+		} else if (gamma) {
 			uint8x16_t i = g;
 
 			g = vqtbl4q_u8(t[0], i);

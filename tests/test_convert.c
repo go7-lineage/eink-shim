@@ -984,7 +984,7 @@ TEST(neon_grey_diff_row_matches_the_model)
 
 	rand_bytes(lut, 256, &seed);
 	for (k = 0; k < 2000; k++) {
-		const u8 *gamma = k % 3 ? NULL : lut, *dith = k % 5 > 1 ? d64 : NULL;
+		const u8 *gamma = k % 3 ? NULL : k % 9 ? lut : epd_lut_invert, *dith = k % 5 > 1 ? d64 : NULL;
 		bool bgr = k & 1, a, b;
 		u32 fa = 99, la = 99, fb = 99, lb = 99;
 

@@ -104,7 +104,12 @@ static bool epd_lut_refresh(struct onyx_epd *p)
 
 	if (changed && active)
 		memcpy(p->lut_buf, lut, sizeof(lut));
-	p->lut = active ? p->lut_buf : NULL;
+	if (!active)
+		p->lut = NULL;
+	else if (!memcmp(lut, epd_lut_invert, sizeof(lut)))
+		p->lut = epd_lut_invert;
+	else
+		p->lut = p->lut_buf;
 	return changed;
 }
 

@@ -15,4 +15,6 @@ bool epd_levels_identity(const struct epd_levels *l);
 void epd_gamma_build(u8 *lut, const struct epd_levels *l);
 bool epd_lut_build(u8 *lut, const struct epd_levels *l, bool invert);
 
+extern const u8 epd_lut_invert[256];
+
 #endif
